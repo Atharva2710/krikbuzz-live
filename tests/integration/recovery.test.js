@@ -89,7 +89,6 @@ function start(script, env) {
 
   return {
     child,
-    stderr: () => stderr,
     async complete() {
       const [code] = await exited;
       if (code !== 0) throw new Error(`${script} exited with status ${code}: ${stderr}`);

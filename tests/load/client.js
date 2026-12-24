@@ -28,7 +28,7 @@ export async function readBalls(baseUrl, since) {
   return balls;
 }
 
-export function subscribe(baseUrl, since) {
+export function subscribe(baseUrl, since, eventTypes = []) {
   const url = endpoint(baseUrl, '/ws');
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('matchId', matchId);
@@ -36,6 +36,7 @@ export function subscribe(baseUrl, since) {
 
   const socket = new WebSocket(url, { handshakeTimeout: 8000 });
   const frames = [];
+  const events = [];
   const errors = [];
   const changes = new EventEmitter();
   const handshake = AbortSignal.timeout(8500);
@@ -64,17 +65,31 @@ export function subscribe(baseUrl, since) {
     if (frame.type === 'ball') {
       frames.push({ frame, receivedAt: Date.now() });
       changes.emit('update');
+    } else if (eventTypes.includes(frame.type)) {
+      events.push(frame);
+      changes.emit('update');
     }
   });
 
-  async function waitForSeq(seq, timeoutMs = 12000) {
+  async function waitFor(check, description, timeoutMs) {
     const signal = AbortSignal.timeout(timeoutMs);
-    while (!frames.some(({ frame }) => frame.seq >= seq)) {
+    let match = check();
+    while (!match) {
       if (socket.readyState === WebSocket.CLOSED) {
-        throw new Error(`Socket closed while waiting for sequence ${seq}: ${errors.join(', ')}`);
+        throw new Error(`Socket closed while waiting for ${description}: ${errors.join(', ')}`);
       }
       await once(changes, 'update', { signal });
+      match = check();
     }
+    return match;
+  }
+
+  function waitForSeq(seq, timeoutMs = 12000) {
+    return waitFor(() => frames.find(({ frame }) => frame.seq >= seq), `sequence ${seq}`, timeoutMs);
+  }
+
+  function waitForEvent(predicate, timeoutMs = 8000) {
+    return waitFor(() => events.find(predicate), 'a matching realtime event', timeoutMs);
   }
 
   function close() {
@@ -88,7 +103,7 @@ export function subscribe(baseUrl, since) {
     }
   }
 
-  return { socket, ready, frames, errors, waitForSeq, close };
+  return { socket, ready, frames, errors, waitForSeq, waitForEvent, close };
 }
 
 export function analyzeFrames(records, since, through) {

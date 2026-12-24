@@ -246,22 +246,30 @@ describe.skipIf(!origin)('Krikbuzz HTTP and WebSocket contracts', () => {
       .auth(moderatedFan.token, { type: 'bearer' }).send({ text: abuseText }).timeout(timeout);
     expect(blocked.status).toBe(422);
 
-    const rateFan = await createFan(app);
-    const unique = randomUUID();
-    const peer = peerOrigin ? client(peerOrigin) : app;
-    const statuses = [];
-    for (let index = 0; index < 6; index += 1) {
-      const target = index % 2 ? peer : app;
-      const response = await target.post(`${matchPath}/chat`)
-        .auth(rateFan.token, { type: 'bearer' })
-        .send({ text: `QA allowed ${unique} ${index}` }).timeout(timeout);
-      statuses.push(response.status);
+    const watcher = subscribe(peerOrigin ?? origin, (await readMatch(origin)).lastSeq, ['chat']);
+    try {
+      await watcher.ready;
+      const rateFan = await createFan(app);
+      const unique = randomUUID();
+      const peer = peerOrigin ? client(peerOrigin) : app;
+      const statuses = [];
+      for (let index = 0; index < 6; index += 1) {
+        const target = index % 2 ? peer : app;
+        const response = await target.post(`${matchPath}/chat`)
+          .auth(rateFan.token, { type: 'bearer' })
+          .send({ text: `QA allowed ${unique} ${index}` }).timeout(timeout);
+        statuses.push(response.status);
+      }
+      expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+      const history = await peer.get(`${matchPath}/chat`).timeout(timeout);
+      expect(history.status).toBe(200);
+      expect(history.body.messages.filter(({ text }) => text.includes(unique))).toHaveLength(5);
+      expect(history.body.messages.some(({ text }) => text === abuseText)).toBe(false);
+      const live = await watcher.waitForEvent((event) => event.message?.text === `QA allowed ${unique} 4`);
+      expect(live.message.name).toBe(rateFan.name);
+    } finally {
+      watcher.close();
     }
-    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
-    const history = await peer.get(`${matchPath}/chat`).timeout(timeout);
-    expect(history.status).toBe(200);
-    expect(history.body.messages.filter(({ text }) => text.includes(unique))).toHaveLength(5);
-    expect(history.body.messages.some(({ text }) => text === abuseText)).toBe(false);
   }, 30000);
 
   it('replays an interrupted stream and joins the live feed on another instance', async () => {
