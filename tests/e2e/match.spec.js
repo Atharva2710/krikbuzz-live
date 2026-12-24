@@ -79,7 +79,7 @@ test('signs up, signs out and signs back in through the keyboard-accessible dial
 test('shows verified evidence and opens a historical score snapshot', async ({ page }) => {
   await openMatch(page);
   const ask = page.getByRole('region', { name: 'Ask the match' });
-  await ask.getByRole('button', { name: 'What is the current score?' }).click();
+  await ask.getByRole('button', { name: 'What is the score?' }).click();
   await expect(ask.getByRole('status')).toContainText(/\d+\/\d+ after \d+\.\d+ overs/);
   await expect(ask.getByRole('listitem')).toContainText(/delivery #\d+/i);
 
