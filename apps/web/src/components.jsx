@@ -357,7 +357,10 @@ export function AuthDialog({ open, onClose, onSuccess }) {
     const element = dialog.current;
     if (open && !element.open) element.showModal();
     if (!open && element.open) element.close();
-    if (open) setError('');
+    if (open) {
+      setError('');
+      setSignup(false);
+    }
   }, [open]);
 
   async function submit(event) {
