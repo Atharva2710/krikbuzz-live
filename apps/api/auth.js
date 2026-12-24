@@ -9,17 +9,21 @@ const email = z.string().trim().max(254).email().toLowerCase()
 const credentials = z.object({ email, password })
 const registration = credentials.extend({ name: z.string().trim().min(2).max(48) })
 const issuer = 'krikbuzz-live'
+const currentFormat = 'scrypt-v2:'
+const workFactor = { N: 32768, r: 8, p: 3, maxmem: 48 * 1024 * 1024 }
+const dummyHash = currentFormat + '0'.repeat(32) + ':' + '0'.repeat(128)
 
 export async function hashPassword(value) {
   const salt = randomBytes(16).toString('hex')
-  const key = await derive(value, salt, 64)
-  return `${salt}:${key.toString('hex')}`
+  const key = await derive(value, salt, 64, workFactor)
+  return `${currentFormat}${salt}:${key.toString('hex')}`
 }
 
-async function checkPassword(value, encoded = `${'0'.repeat(32)}:${'0'.repeat(128)}`) {
-  const [salt, hex] = encoded.split(':')
+async function checkPassword(value, encoded = dummyHash) {
+  const current = encoded.startsWith(currentFormat)
+  const [salt, hex] = (current ? encoded.slice(currentFormat.length) : encoded).split(':')
   const expected = Buffer.from(hex, 'hex')
-  const derived = await derive(value, salt, expected.length)
+  const derived = await derive(value, salt, expected.length, current ? workFactor : {})
   return timingSafeEqual(derived, expected)
 }
 
@@ -49,6 +53,10 @@ export function authRoutes(app, pool, secret, throttle) {
     const user = result.rows[0]
     const valid = await checkPassword(input.password, user?.password_hash)
     if (!user || !valid) return res.status(401).json({ error: 'Invalid email or password.' })
+    if (!user.password_hash.startsWith(currentFormat)) {
+      await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2 AND password_hash=$3',
+        [await hashPassword(input.password), user.id, user.password_hash])
+    }
     res.json(session(user))
   })
 
