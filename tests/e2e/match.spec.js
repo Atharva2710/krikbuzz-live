@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 async function openMatch(page) {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(' vs ');
-  await expect(page.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Match scoreboard' }).getByText('Live now', { exact: true })).toBeVisible();
 }
 
 function sectionLinks(page) {
