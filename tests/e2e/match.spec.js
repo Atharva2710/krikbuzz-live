@@ -3,7 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 async function openMatch(page) {
+  const runtimeErrors = [];
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
   await page.goto('/');
+  expect(runtimeErrors).toEqual([]);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(' vs ');
   await expect(page.getByRole('region', { name: 'Match scoreboard' }).getByText('Live now', { exact: true })).toBeVisible();
 }
