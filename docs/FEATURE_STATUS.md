@@ -1,3 +1,16 @@
 # Feature status
 
-The foundation health contract and migration passed locally. See PROGRESS.md for branch state and TEST_REPORT.md for evidence. Production features require a provisioned host and confirmed live AI access.
+| Requirement | Evidence and current status |
+| --- | --- |
+| M1 authentication and roles | Implemented. Local contracts passed for auth, role restrictions and the admin-only simulator endpoint. |
+| M2 continuous scoring | Implemented. Local persisted replay, match cycles and worker restart verified. |
+| M3 dual-instance real-time | Implemented. Local 50-client load and ordered Redis/PostgreSQL recovery verified. Public load verification remains open. |
+| M4 predictions and leaderboard | Implemented. Local concurrent insertion, locking, receipt and idempotent scoring contracts passed. |
+| M5 chat | Implemented. Local HTTP fixture verified moderation rejection, cross-instance broadcast and rate limits. Packaged stack returned 503 with no provider. Real moderation awaits provider access. |
+| M6 grounded AI | Implemented. Local worker fixture and grounding tests passed. Live provider, sustained quota and real moderation remain unverified. |
+| M7 match centre | Implemented. Desktop and mobile scoring, keyboard auth, Ask evidence, Time Machine and the offline scorecard passed locally. Accessibility checks are tracked in TEST_REPORT.md. |
+| Dual nodes and innings highlights | Two Compose API instances served the same match and fan-out. Three AI-ranked innings highlights exercised with a local fixture. |
+| PWA, push and voice | PWA offline scorecard tested in desktop and mobile Chromium. Wicket push and browser speech input implemented. Receiving a real push and live speech recognition remain unverified. |
+| Differentiators | Historical snapshots, reconnect catch-up, evidence links, receipts and health data implemented. Local fault and latency measurements recorded. |
+
+All local evidence uses project-owned containers and fixtures on the development machine. The public repository is available. The public app and third-party provider still require authorized access.

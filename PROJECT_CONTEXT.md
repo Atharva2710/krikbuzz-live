@@ -31,4 +31,4 @@ The demo match has a stable ID and a contiguous sequence through all cycles. Pos
 
 ## Current milestone
 
-Phase 0 has local PostgreSQL migration and API contract verification. Application integration follows in independent feature worktrees. See docs/PROGRESS.md for exact branch status. Hosting and live AI remain dependent on verified accounts and quotas.
+Foundation and match-centre integration have local verification. The current milestone is release hardening and GitHub CI. Production depends on a verified no-out-of-pocket hosting account, DNS/TLS provisioning and an authorized AI provider quota. See docs/PROGRESS.md and docs/TEST_REPORT.md for the branch, evidence and continuation steps.

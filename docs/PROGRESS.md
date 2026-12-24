@@ -1,5 +1,7 @@
 # Progress
 
-December 25, 2026 IST. Public repository created under the verified Atharva2710 account and initial commit 2500d00 pushed to main. Foundation branch contains the dependency lockfile, initial migration, Docker services, health route and CI. Local health and migration verified. Independent frontend, AI and QA worktrees are active.
+December 25, 2026 IST. The public GitHub repository is available under the verified Atharva2710 account. Initial commit 2500d00 pushed to main, then foundation PR #1 passed CI and merged as 9eadb08.
 
-Continue with the scoring and ordered replay branch, then integrate AI, frontend and QA. Production depends on authorized hosting and verified AI quota. Follow docs/DEPLOYMENT.md and record PRs and exact test evidence here.
+The feat/live-match-centre integration branch includes the cricket/API core, distinct frontend and AI contributions, and independent QA/feature worktrees. Interdependent application phases share the release PR so main keeps a working foundation until the full stack passes. See TEST_REPORT.md for local evidence and FEATURE_STATUS.md for remaining work.
+
+The local Compose app runs at http://127.0.0.1:8080. It has PostgreSQL, Redis, two API instances, a worker and Nginx. Live hosted deployment is waiting for an authorized zero-cost host and a legitimate AI provider key. With access, verify remaining credit and quota, provision using DEPLOYMENT.md, run public smoke/contract/browser/load checks, and update SUBMISSION.md. The project owner submits the form.
