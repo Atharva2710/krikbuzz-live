@@ -18,4 +18,6 @@ A match-row lock serializes simulator ticks and prediction submission. Per-match
 
 The ball feed uses Redis as a wake-up signal. Each socket drains from its own PostgreSQL cursor in ascending order. A periodic shared head query wakes lagging sockets even through Redis loss. Heartbeats close dead connections. Buffered data has a per-connection limit, so a slow client reconnects with its last applied sequence. Presence and instantaneous chat/AI events rely on Redis fan-out, with persisted history available by HTTP.
 
-The simulator plays five-over exhibition innings with fictional teams. Prediction windows open for the next over between overs and lock at its first delivery, including extras. An innings-ending partial over settles on actual runs. Leaderboard points span cycles.
+The simulator plays five-over exhibition innings with fictional teams. Prediction windows open during the preceding over and lock on the predicted over’s first delivery, including extras. When an innings ends early, receipts mark later overs in that innings as void. An innings-ending partial over settles on actual runs. Leaderboard points span cycles.
+
+Long HTTP replays stream bounded PostgreSQL pages through a captured head sequence, with four concurrent long replays allowed per API process. The complete replay contract may transfer gigabytes near the end of the event; normal clients open on the latest score and request a short tail. Redis publishes have a deadline so an unresponsive publisher releases the advisory transaction.

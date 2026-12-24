@@ -1,5 +1,8 @@
 name: CI
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -13,3 +16,46 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: docker compose up -d --wait postgres redis
+      - run: bash tests/integration/run-local.sh
+      - run: docker compose logs --tail 40
+        if: failure()
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start production-shaped containers
+        run: |
+          umask 077
+          awk '!/^JWT_SECRET=/' .env.example > .env
+          printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+          docker compose -f docker-compose.yml -f infra/compose.app.yml up -d --build --wait
+      - run: npm run test:e2e
+        env:
+          E2E_URL: http://127.0.0.1:8080
+          E2E_VERIFY_OFFLINE: '1'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore

@@ -1,0 +1,132 @@
+import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+
+async function openMatch(page) {
+  const runtimeErrors = [];
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
+  await page.goto('/');
+  expect(runtimeErrors).toEqual([]);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(' vs ');
+  await expect(page.getByRole('region', { name: 'Match scoreboard' }).getByText('Live now', { exact: true })).toBeVisible();
+}
+
+function sectionLinks(page) {
+  return page.getByRole('navigation', { name: 'Match centre sections' });
+}
+
+async function expectAccessible(page) {
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const defects = audit.violations.map(({ id, nodes }) => ({
+    id, elements: nodes.map(({ target }) => target.join(' ')),
+  }));
+  expect(defects).toEqual([]);
+}
+
+test('follows the delivery stream and navigates the responsive match centre', async ({ page }) => {
+  await openMatch(page);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to match content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+
+  const feed = page.getByRole('region', { name: 'Ball-by-ball' });
+  const delivery = feed.getByRole('listitem').first();
+  await expect(delivery).toBeVisible();
+  const first = await delivery.innerText();
+  await expect.poll(() => delivery.innerText(), { timeout: 12000 }).not.toBe(first);
+
+  await sectionLinks(page).getByRole('link', { name: 'Scorecard' }).click();
+  const scorecard = page.getByRole('region', { name: 'Scorecard' });
+  await expect(scorecard.getByRole('heading', { level: 3 })).toHaveCount(2);
+  await expect(sectionLinks(page).getByRole('link', { name: 'Scorecard' }))
+    .toHaveAttribute('aria-current', 'page');
+  const overflow = await page.evaluate(() => (
+    document.documentElement.scrollWidth - document.documentElement.clientWidth
+  ));
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('signs up, signs out and signs back in through the keyboard-accessible dialog', async ({ page }) => {
+  await openMatch(page);
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await signIn.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Sign in to Krikbuzz' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(signIn).toBeFocused();
+
+  await signIn.press('Enter');
+  await dialog.getByRole('button', { name: 'New to Krikbuzz? Create an account' }).click();
+  const id = randomUUID();
+  const email = `e2e-${id}@example.com`;
+  const password = 'E2E match password #18';
+  await dialog.getByLabel('Display name').fill(`E2E Fan ${id.slice(0, 8)}`);
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByLabel('Password').fill(password);
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await expect(signOut).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  await signOut.click();
+  await signIn.click();
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByLabel('Password').fill(password);
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(signOut).toBeVisible();
+});
+
+test('shows verified evidence and opens a historical score snapshot', async ({ page }) => {
+  await openMatch(page);
+  const ask = page.getByRole('region', { name: 'Ask the match' });
+  await ask.getByRole('button', { name: 'What is the score?' }).click();
+  await expect(ask.getByRole('status')).toContainText(/\d+\/\d+ after \d+\.\d+ overs/);
+  await expect(ask.getByRole('listitem')).toContainText(/delivery #\d+/i);
+
+  const [reference] = await ask.getByRole('listitem').allTextContents();
+  const sequence = reference.match(/#(\d+)/)?.[1];
+  expect(sequence).toBeTruthy();
+  await sectionLinks(page).getByRole('link', { name: 'Match tools' }).click();
+  const tools = page.getByRole('region', { name: 'Match Time Machine' });
+  await tools.getByLabel('Delivery sequence').fill(sequence);
+  await tools.getByRole('button', { name: 'Open snapshot' }).click();
+  await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Return to live' }).click();
+  await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeHidden();
+});
+
+test('passes WCAG A/AA automated checks in the feed, scorecard and sign-in dialog', async ({ page }) => {
+  await openMatch(page);
+  await expectAccessible(page);
+
+  await sectionLinks(page).getByRole('link', { name: 'Scorecard' }).click();
+  await expect(page.getByRole('region', { name: 'Scorecard' })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('reloads a saved scorecard while offline', async ({ page, context }) => {
+  test.skip(process.env.E2E_VERIFY_OFFLINE !== '1', 'Run against the production frontend with its service worker enabled.');
+  await openMatch(page);
+  await sectionLinks(page).getByRole('link', { name: 'Scorecard' }).click();
+  const scorecard = page.getByRole('region', { name: 'Scorecard' });
+  const teams = scorecard.getByRole('heading', { level: 3 });
+  await expect(teams).toHaveCount(2);
+  const expectedTeams = await teams.allTextContents();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+  await context.setOffline(true);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(/showing your saved scorecard/i)).toBeVisible();
+    await expect(teams).toHaveText(expectedTeams);
+  } finally {
+    await context.setOffline(false);
+  }
+});

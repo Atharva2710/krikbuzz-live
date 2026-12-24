@@ -1,0 +1,170 @@
+import { Queue, Worker } from 'bullmq';
+import { boundedInteger, createProvider } from './provider.js';
+import { deliveryFact, metricCandidates, outcomeOf, reactions, tallySQL } from './facts.js';
+
+const commentaryPolicy = `
+You are a short-form cricket commentator. Compose a grounded highlight line per supplied delivery
+by picking one of the three approved reactions for its outcome. Prioritize variety in the sequence.
+Ball entries are [outcome, runs, extra]. Indexes 0 to 2 map to the reactions for that outcome.
+For each innings candidate list choose three different indexes in priority order.
+Return a single JSON object {"reactions":[0,1,...],"highlights":[[0,1,2],...]}.
+Provide one reaction index in order per ball and one highlight list per innings.
+No free text, new facts, omitted deliveries, or extra indexes.
+`.trim();
+
+export function selectCommentary(ball, choice) {
+  const choices = reactions[outcomeOf(ball)];
+  if (!Number.isInteger(choice) || !Object.hasOwn(choices, choice)) return null;
+  return `${choices[choice]} ${deliveryFact(ball)}`;
+}
+
+export function selectHighlights(candidates, indexes) {
+  if (!Array.isArray(indexes) || indexes.length !== 3 || new Set(indexes).size !== 3) return null;
+  if (!indexes.every(index => Number.isInteger(index) && Object.hasOwn(candidates, index))) return null;
+  return indexes.map(index => candidates[index]);
+}
+
+async function factsForInnings(pool, { match_id: matchId, seq, data }) {
+  const coordinates = [matchId, data.cycle, data.innings, seq];
+  const where = "WHERE match_id = $1 AND (data->>'cycle')::int = $2 AND (data->>'innings')::int = $3 AND seq <= $4";
+  const [totals, best] = await Promise.all([
+    pool.query(`${tallySQL} ${where}`, coordinates),
+    pool.query(`
+      SELECT (data->>'over')::int AS over, sum((data->>'runs')::int)::int AS runs,
+             min(seq) AS "firstSeq", max(seq) AS "lastSeq"
+      FROM balls ${where} GROUP BY 1 ORDER BY runs DESC, over LIMIT 1
+    `, coordinates),
+  ]);
+  return metricCandidates({ totals: totals.rows[0], bestOver: best.rows[0], lastSeq: seq });
+}
+
+async function storeBatch(pool, updates, summaries) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`
+      WITH changed AS (
+        UPDATE balls AS b
+        SET commentary = batch.commentary, commentary_source = 'ai'
+        FROM jsonb_to_recordset($1::jsonb) AS batch(match_id text, seq bigint, commentary text)
+        WHERE b.match_id = batch.match_id AND b.seq = batch.seq AND b.commentary IS NULL
+        RETURNING b.match_id, b.seq, b.commentary
+      )
+      INSERT INTO outbox (match_id,event)
+      SELECT match_id, jsonb_build_object(
+        'type', 'commentary', 'seq', seq, 'commentary', commentary, 'commentarySource', 'ai'
+      ) FROM changed
+    `, [JSON.stringify(updates)]);
+    await client.query(`
+      WITH inserted AS (
+        INSERT INTO innings_summaries (match_id, cycle, inning, end_seq, highlights, source)
+        SELECT match_id, cycle, inning, end_seq, highlights, 'ai'
+        FROM jsonb_to_recordset($1::jsonb) AS batch(
+          match_id text, cycle int, inning int, end_seq bigint, highlights jsonb
+        )
+        ON CONFLICT DO NOTHING
+        RETURNING match_id, cycle, inning, end_seq, highlights
+      )
+      INSERT INTO outbox (match_id,event)
+      SELECT match_id, jsonb_build_object(
+        'type', 'summary', 'cycle', cycle, 'innings', inning, 'seq', end_seq, 'highlights', highlights, 'source', 'ai'
+      ) FROM inserted
+    `, [JSON.stringify(summaries)]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function enrichBatch(pool, provider, size) {
+  const { rows } = await pool.query(`
+    SELECT match_id, seq, data FROM balls
+    WHERE commentary IS NULL ORDER BY seq, match_id LIMIT $1
+  `, [size]);
+  if (!rows.length) return 0;
+  const endings = rows.filter(ball => ball.data.inningsEnded);
+  const candidates = await Promise.all(endings.map(row => factsForInnings(pool, row)));
+  const response = await provider.json(commentaryPolicy, {
+    reactions,
+    balls: rows.map(({ data }) => [outcomeOf(data), data.runs, data.extra]),
+    innings: candidates,
+  }, { maxTokens: 80 + rows.length * 6 + endings.length * 20 });
+  if (!Array.isArray(response.reactions) || response.reactions.length !== rows.length ||
+      !Array.isArray(response.highlights) || response.highlights.length !== endings.length) {
+    throw new Error('AI batch output did not match the requested delivery count');
+  }
+  const updates = rows.map(({ match_id, seq, data }, index) => ({
+    match_id, seq, commentary: selectCommentary(data, response.reactions[index]),
+  }));
+  const summaries = endings.map(({ match_id, seq, data }, index) => ({
+    match_id, cycle: data.cycle, inning: data.innings, end_seq: seq,
+    highlights: selectHighlights(candidates[index], response.highlights[index]),
+  }));
+  if (updates.some(row => !row.commentary) || summaries.some(row => !row.highlights)) {
+    throw new Error('AI batch output included an unsupported reaction or highlight');
+  }
+  await storeBatch(pool, updates, summaries);
+  return updates.length;
+}
+
+const queueName = 'grounded-match-ai';
+
+export function startAI({ pool, redis, env = process.env }) {
+  const provider = createProvider({ redis, env });
+  if (!provider.enabled) return { enabled: false, ready: Promise.resolve(), close: async () => {} };
+
+  const every = boundedInteger(env.AI_BATCH_INTERVAL_MS, 90000, 1000, 900000);
+  const size = boundedInteger(env.AI_BATCH_SIZE, 40, 1, 100);
+  const queueConnection = redis.duplicate();
+  const workerConnection = redis.duplicate({ maxRetriesPerRequest: null });
+  const prefix = env.AI_QUEUE_PREFIX || 'bull';
+  const queue = new Queue(queueName, { connection: queueConnection, prefix });
+  const worker = new Worker(queueName, () => enrichBatch(pool, provider, size), {
+    connection: workerConnection, prefix, concurrency: 1, stalledInterval: 30000,
+  });
+  const logError = () => console.warn('AI enrichment temporarily unavailable; verified scores continue.');
+  worker.on('failed', logError);
+  worker.on('error', logError);
+  queue.on('error', logError);
+
+  const installSchedule = async () => {
+    await queue.setGlobalConcurrency(1);
+    await queue.upsertJobScheduler('scan-persisted-deliveries', { every }, {
+      name: 'enrich-persisted-deliveries',
+      opts: {
+        attempts: 2, backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: { count: 10 }, removeOnFail: { count: 25 },
+      },
+    });
+  };
+
+  // Keep retrying initialization after an outage. A repeat schedule stored in Redis survives process exits.
+  let closed = false;
+  let timer;
+  async function recoverSchedule() {
+    if (closed) return;
+    try { await installSchedule(); } catch (error) {
+      if (closed) return;
+      logError(error);
+      timer = setTimeout(recoverSchedule, 5000);
+      timer.unref();
+    }
+  }
+  const ready = recoverSchedule();
+
+  return {
+    enabled: true,
+    ready,
+    async close() {
+      closed = true;
+      clearTimeout(timer);
+      await worker.close();
+      await queue.close();
+      workerConnection.disconnect();
+      queueConnection.disconnect();
+    },
+  };
+}

@@ -1,0 +1,12 @@
+# Project Codex skills and roles
+
+Codex CLI 0.180.0-alpha.5.1 was available at setup. Project roles use the documented standalone TOML files under .codex/agents. Main orchestration ran in the primary session. Implementation, QA and independent review ran as native session subagents, with local Git worktrees for independent file changes. Project skills are discoverable from .agents/skills on a fresh session. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) · [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-advanced)
+
+- The cricket-contracts, ordered-replay, grounded-ai, release-verification and walkthrough skills map to project invariants and verification.
+- Engineering-review covers plans, peer review and dispatch. Frontend-quality covers React, accessibility and Playwright.
+- Karpathy guidelines supply implementation restraint and verifiable goals, at upstream commit 2c606141936f1eeef17fa3043a72095b4765b9c2. [Upstream](https://github.com/multica-ai/andrej-karpathy-skills)
+- Superpowers supplies systematic-debugging, test-driven-development, using-git-worktrees and verification-before-completion, at commit 522986dabe61efd8bee711a6ffe30df679cf6195. The planning, code-review and dispatch skills were also reviewed. The project-local workflow covers those responsibilities while using Codex worktrees and native tools. [Upstream](https://github.com/obra/superpowers)
+- Supabase Postgres Best Practices is pinned at c9be0e931b7930f7d02126d04774d904c381e7d7. Docker Compose Patterns is pinned at 80c327c9d2303393b0604aa04a61bfe84bb0e739. Use the SQL rules for query, index and lock work. Use Compose guidance when changing service dependencies, networks and health checks. [Supabase](https://github.com/supabase/agent-skills) · [Docker](https://github.com/docker/skills)
+- Anthropic frontend-design and webapp-testing and Vercel’s React and accessibility guidance were reviewed as references for frontend-quality. The project uses its own JavaScript Playwright tests and existing Codex browser capability. [Anthropic](https://github.com/anthropics/skills) · [Vercel](https://github.com/vercel-labs/agent-skills)
+
+The upstream download helper hit local Python certificate verification during setup. The pinned, reviewed copies came from Git clones using normal TLS verification and were copied into the supported project scope. Copyright and license files included by the upstream projects are preserved.

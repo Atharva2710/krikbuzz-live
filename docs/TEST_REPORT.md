@@ -1,3 +1,28 @@
 # Test report
 
-Foundation verification on December 25, 2026 IST used Node 26, Docker 28, PostgreSQL 17 and Redis 7. The API health contract passed via Supertest. Compose validated and both services became healthy. Migration 001 applied successfully. npm audit reported zero production vulnerabilities after moving to BullMQ 6.9.1.
+Local verification on December 25, 2026 IST used Node 26, Docker 28, PostgreSQL 17 and Redis 7. The packaged app used Node 24 and Nginx. Production and live provider evidence are pending.
+
+| Check | Result |
+| --- | --- |
+| Foundation | Supertest health passed. Compose validated, both services became healthy and migration 001 applied. |
+| Unit tests | 15 passed across health, legacy hash upgrade, cricket scoring/predictions and grounding. |
+| HTTP and WebSocket contracts | 11 passed across two local API processes with the moderation fixture. The unconfigured-provider case was skipped in this run and passed separately against the packaged app. |
+| AI worker | Eight grounding unit checks included in the unit total. One BullMQ/real PostgreSQL/Redis integration check passed with an HTTP model fixture. |
+| Redis, PostgreSQL, worker recovery | Two clean isolated runs passed in 14.21s and 14.11s. One earlier attempt timed out. The checks exercised Redis loss, database interruption, simulator restart and durable AI backlog recovery. |
+| Independent simulation check | 30,000 deterministic deliveries across 502 match cycles reconciled runs, wickets, legal balls and per-over state, with 194 illegal opening deliveries. |
+| Production-shaped build | Docker built both APIs, worker and Nginx web image. All services started and migrations completed. Using a test-only CA, Caddy returned HTTPS health and forwarded WSS replay through Nginx. |
+| Browser | Ten desktop and Pixel 7 Chromium tests passed for scoring, keyboard signup, Ask evidence, historical snapshots, WCAG A/AA axe scans and offline scorecards. Four additional tests passed with mocked browser speech and push interfaces. Initial React startup and accessible-name defects were fixed before these passing runs. |
+| Dependency advisories | npm audit reported zero production vulnerabilities at the local check. |
+
+## WebSocket load
+
+Two local API processes, 25 clients each, ran for 30 seconds. Ten deliveries spanned sequence 32–41, with 500 received frames. There were no missing or duplicate deliveries, sequence violations, socket errors or incomplete clients. Latency measures browser-equivalent client receipt time minus PostgreSQL created_at on the same machine, including replay.
+
+| Instance | p50 | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 70 ms | 131 ms | 134 ms | 134 ms |
+| 2 | 66 ms | 131 ms | 134 ms | 134 ms |
+
+The test used a local network and shared host clock. The production test must include actual network conditions and separate origins for both API replicas.
+
+The Git history scan found no tracked .env files or matches for the current local secret values. Browser-mocked voice and push tests exercise interface behavior and HTTP wiring. Physical microphone recognition and delivery through a real push service still require deployment verification.
