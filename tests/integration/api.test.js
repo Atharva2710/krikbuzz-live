@@ -162,7 +162,7 @@ describe.skipIf(!origin)('Krikbuzz HTTP and WebSocket contracts', () => {
   it('accepts one concurrent prediction, locks it and scores it once', async () => {
     const { state, lastSeq } = await until(async () => {
       const match = await readMatch(origin);
-      return match.state.nextOver && match;
+      return match.state.firstBallPending && match.state.nextOver && match;
     }, 65000);
     const prediction = { ...state.nextOver, bucket: '6-10' };
     const targets = peerOrigin ? [app, client(peerOrigin)] : [app, app];

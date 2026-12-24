@@ -1,0 +1,61 @@
+x-app: &app
+  build:
+    context: .
+    dockerfile: infra/Dockerfile
+    target: app
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/krikbuzz
+    REDIS_URL: redis://redis:6379
+    TRUST_PROXY_HOPS: "2"
+    NODE_ENV: production
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  migrate:
+    <<: *app
+    restart: "no"
+    command: [node, database/migrate.js]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api1:
+    <<: *app
+  api2:
+    <<: *app
+  worker:
+    <<: *app
+    command: [node, apps/worker/server.js]
+  web:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api1
+      - api2
+  tls:
+    image: caddy:2.10-alpine
+    profiles: [public]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+volumes:
+  caddy_data:
+  caddy_config:

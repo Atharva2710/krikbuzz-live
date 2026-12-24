@@ -18,6 +18,7 @@ export function useMatch() {
     let disposed = false;
     let socket;
     let timer;
+    let feedTimeout;
     let cursor = initial?.match?.lastSeq ?? 0;
     let attempt = 0;
     let hadConnection = false;
@@ -38,6 +39,11 @@ export function useMatch() {
       }, delay + Math.random() * 250);
     }
 
+    function watchFeed() {
+      clearTimeout(feedTimeout);
+      feedTimeout = setTimeout(() => setStatus('stale'), 12_000);
+    }
+
     function accept(data) {
       const { type, ...ball } = data;
       if (!Number.isSafeInteger(ball.seq) || ball.seq <= cursor) return;
@@ -48,6 +54,8 @@ export function useMatch() {
       }
 
       cursor = ball.seq;
+      setStatus('live');
+      watchFeed();
       setMatch(previous => ({
         ...previous,
         id: 'demo',
@@ -90,6 +98,7 @@ export function useMatch() {
         if (disposed) return;
         attempt = 0;
         setStatus('live');
+        watchFeed();
         if (hadConnection) setMetrics(previous => ({ ...previous, reconnects: previous.reconnects + 1 }));
         hadConnection = true;
         setLastEvent({ type: 'connected' });
@@ -114,6 +123,7 @@ export function useMatch() {
         }
       });
       socket.addEventListener('close', () => {
+        clearTimeout(feedTimeout);
         retry();
       });
       socket.addEventListener('error', () => socket?.close());
@@ -150,6 +160,7 @@ export function useMatch() {
     }
 
     function offline() {
+      clearTimeout(feedTimeout);
       setStatus('offline');
       socket?.close();
     }
@@ -162,6 +173,7 @@ export function useMatch() {
       disposed = true;
       abort.abort();
       clearTimeout(timer);
+      clearTimeout(feedTimeout);
       socket?.close();
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);

@@ -209,7 +209,7 @@ function App() {
 
   const state = match?.state;
   const shownMatch = frozen ? { state: frozen.state, lastSeq: frozen.seq } : match;
-  const connectionLabel = { connecting: 'Connecting', live: 'Connected', reconnecting: 'Reconnecting', offline: 'Offline' }[status];
+  const connectionLabel = { connecting: 'Connecting', live: 'Connected', reconnecting: 'Reconnecting', stale: 'Feed delayed', offline: 'Offline' }[status];
   const predictionProps = { auth, onAuth: () => setAuthOpen(true), state, receipts, refreshReceipts };
 
   return <>
@@ -217,7 +217,7 @@ function App() {
     <header className="site-header"><div className="frame header-content">
       <a className="brand" href="#live" aria-label="Krikbuzz Live home">
         <span className="brand-mark"><Activity size={23} strokeWidth={2.7} /></span>
-        <span>Krikbuzz<span className="brand-live">Live</span></span>
+        <span>Krikbuzz <span className="brand-live">Live</span></span>
       </a>
       <div className="header-actions">
         <span className={'connection-text ' + status} aria-live="polite"><i />{connectionLabel}</span>
@@ -230,6 +230,7 @@ function App() {
     <main className="frame main-content" id="main-content" tabIndex="-1">
       <div className="breadcrumbs"><span>Cricket</span><ChevronRight size={13} /><strong>Match centre</strong></div>
       {status === 'offline' && <div className="app-alert" role="status"><WifiOff size={18} /><span>{match ? 'Offline · showing your saved scorecard.' : 'Offline · no scorecard has been saved on this device.'}</span></div>}
+      {status === 'stale' && <div className="app-alert" role="status"><Radio size={18} /><span>The live feed is delayed. Your scorecard will update when deliveries resume.</span></div>}
       {status === 'reconnecting' && <div className="app-alert" role="status"><Radio size={18} /><span>Reconnecting to the live match. Missed deliveries will replay in order.</span></div>}
       {frozen && <div className="app-alert" role="status"><Clock3 size={18} /><span>Viewing delivery #{frozen.seq}.</span><button className="text-button" type="button" onClick={() => setFrozen(null)}>Return to live <ArrowRight size={15} /></button></div>}
       <MatchHero match={shownMatch} status={status} frozen={frozen} onNotify={toggleNotifications} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, AudioLines, Bell, CalendarClock, Gauge, History, LockKeyhole, MessageCircle, Mic, Send, Sparkles, Trophy, X } from 'lucide-react';
 import { ballColor, ballMark, inningsName, matchPath, overs, request, valueFor } from './api.js';
 
@@ -19,7 +19,7 @@ export function MatchHero({ match, status, frozen, onNotify }) {
   const teams = state?.teams ?? [];
   return <section className="match-hero" aria-label="Match scoreboard">
     <div className="hero-kicker">
-      <span className={status === 'live' && !frozen ? 'live-tag glowing' : 'live-tag'}><span className="pulse-dot" />{frozen ? 'Replay' : status === 'live' ? 'Live now' : status === 'offline' ? 'Offline' : 'Connecting'}</span>
+      <span className={status === 'live' && !frozen ? 'live-tag glowing' : 'live-tag'}><span className="pulse-dot" />{frozen ? 'Replay' : status === 'live' ? 'Live now' : status === 'offline' ? 'Offline' : status === 'stale' ? 'Feed delayed' : 'Connecting'}</span>
       <span>DEMO MATCH</span><span className="hero-divider" />
       <span>{state?.oversLimit ? state.oversLimit + '-over match' : 'Limited overs'}</span>
       <button className="hero-notify" type="button" onClick={onNotify} aria-label="Wicket notifications" title="Wicket notifications"><Bell size={18} /></button>
