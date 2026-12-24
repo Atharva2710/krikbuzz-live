@@ -10,6 +10,7 @@ const navigation = [
   { key: 'live', label: 'Live feed', icon: Radio },
   { key: 'scorecard', label: 'Scorecard', icon: ListOrdered },
   { key: 'predictions', label: 'Predictions', icon: Trophy },
+  { key: 'ask', label: 'Ask', icon: Sparkles },
   { key: 'leaderboard', label: 'Leaderboard', icon: Activity },
   { key: 'chat', label: 'Fan chat', icon: MessageCircle },
   { key: 'tools', label: 'Match tools', icon: History },
@@ -235,6 +236,7 @@ function App() {
         <div className="main-column">
           {tab === 'live' && <Feed balls={frozen ? [frozen] : balls} status={frozen ? 'replay' : status} summary={frozen ? null : summary?.cycle === currentCycle ? summary : storedSummary?.cycle === currentCycle ? storedSummary : null} />}
           {tab === 'scorecard' && <Scorecard state={shownMatch?.state} />}
+          {tab === 'ask' && <AskCard auth={auth} />}
           {tab === 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} expanded />}
           {tab === 'leaderboard' && <Leaderboard rows={leaderboard} error={leaderboardError} />}
           {tab === 'chat' && <Chat auth={auth} onAuth={() => setAuthOpen(true)} messages={messages} refresh={refreshChat} online={status === 'live'} />}
@@ -242,7 +244,7 @@ function App() {
         </div>
         <aside className="side-column" aria-label="Fan activities">
           {tab !== 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} />}
-          <AskCard auth={auth} />
+          {tab !== 'ask' && <AskCard auth={auth} />}
           <section className="panel shortcuts" aria-label="Match shortcuts">
             <a href="#tools"><span><History size={19} />Match Time Machine</span><ChevronRight size={16} /></a>
             <a href="#scorecard"><span><ListOrdered size={19} />Full scorecard</span><ChevronRight size={16} /></a>

@@ -108,11 +108,22 @@ export function Scorecard({ state }) {
   </section>;
 }
 
+function upcomingOver(state) {
+  if (!state) return null;
+  if (state.nextOver) return state.nextOver;
+  const legal = state.scorecards[state.innings - 1]?.legal ?? 0;
+  const over = Math.floor(legal / 6) + 2;
+  if (over <= state.oversLimit) return { cycle: state.cycle, innings: state.innings, over };
+  if (state.innings === 1) return { cycle: state.cycle, innings: 2, over: 1 };
+  return { cycle: state.cycle + 1, innings: 1, over: 1 };
+}
+
 export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts, expanded = false }) {
   const [bucket, setBucket] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
-  const over = state?.nextOver;
+  const over = upcomingOver(state);
+  const open = Boolean(state?.nextOver);
   const activeReceipt = receipts.find(item =>
     Number(item.cycle) === over?.cycle && Number(item.innings) === over?.innings && Number(item.over) === over?.over);
   const key = over ? [over.cycle, over.innings, over.over].join('/') : '';
@@ -126,7 +137,7 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
   async function submit(event) {
     event.preventDefault();
     if (!auth) return onAuth();
-    if (!over || !bucket || busy) return;
+    if (!over || !open || !bucket || busy) return;
     setBusy(true);
     try {
       await request(matchPath + '/predictions', {
@@ -145,7 +156,7 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
   return <section className={'panel feature-panel ' + (expanded ? 'expanded' : '')} aria-labelledby="prediction-heading">
     <div className="section-title"><span className="tile-icon amber-icon"><Trophy size={19} /></span><div><h2 id="prediction-heading">Over predictor</h2><p className="muted">Call the run total</p></div></div>
     {over && <div className="prediction-over"><strong>Over {over.over}</strong><span>{inningsName(over.innings)} · Match {over.cycle}</span></div>}
-    {!over && <Notice>{state ? 'The current over is locked. Picks reopen after it ends.' : 'Waiting for the next over.'}</Notice>}
+    {!over && <Notice>Waiting for the next over.</Notice>}
     {activeReceipt && <p className="receipt-status"><LockKeyhole size={15} /> Your pick: {activeReceipt.bucket} runs</p>}
     {canPredict && <form onSubmit={submit}>
       <fieldset disabled={busy}>
@@ -155,7 +166,10 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
           <span><strong>{['0–5', '6–10', '11+'][index]}</strong><small>runs</small></span>
         </label>)}</div>
       </fieldset>
-      <button className="primary-button full-button" disabled={busy || Boolean(auth && !bucket)}>{busy ? 'Saving…' : auth ? 'Lock my prediction' : 'Sign in to predict'}<ArrowRight size={16} /></button>
+      <button className="primary-button full-button" disabled={busy || Boolean(auth && (!bucket || !open))}>
+        {busy ? 'Saving…' : !auth ? 'Sign in to predict' : open ? 'Lock my prediction' : 'Waiting for the next over'}<ArrowRight size={16} />
+      </button>
+      {auth && !open && <p className="muted predictor-window">Choose in advance and submit when the window opens.</p>}
     </form>}
     {selection && <Notice error={selection.error}>{selection.text}</Notice>}
     {expanded && <div className="receipts">

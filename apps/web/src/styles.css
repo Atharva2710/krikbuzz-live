@@ -117,6 +117,7 @@ h3 { font-weight: 730; }
 
 .prediction-over { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; align-items: center; margin: 13px 0 7px; }
 .prediction-over strong { font-size: .92rem; }
+.predictor-window { margin-top: 7px; }
 .prediction-over span { color: var(--muted); font-size: .74rem; }
 .buckets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .bucket { min-width: 0; }
