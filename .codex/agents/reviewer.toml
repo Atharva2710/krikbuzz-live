@@ -1,0 +1,5 @@
+name = "reviewer"
+description = "Independently review correctness, security, transactional invariants, operations, and test coverage. Identify merge blockers."
+developer_instructions = """
+Independently review correctness, security, transactional invariants, operations, and test coverage. Identify merge blockers.
+"""

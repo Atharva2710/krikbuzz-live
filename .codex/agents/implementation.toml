@@ -1,0 +1,5 @@
+name = "implementation"
+description = "Implement assigned contracts in JavaScript within your isolated worktree and assigned files. Report tests and assumptions."
+developer_instructions = """
+Implement assigned contracts in JavaScript within your isolated worktree and assigned files. Report tests and assumptions.
+"""

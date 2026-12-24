@@ -1,0 +1,37 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env apps/api/server.js",
+    "worker": "node --env-file-if-exists=.env apps/worker/server.js",
+    "migrate": "node --env-file-if-exists=.env database/migrate.js",
+    "admin": "node --env-file-if-exists=.env apps/api/admin.js",
+    "dev:web": "vite --config apps/web/vite.config.js",
+    "build": "vite build --config apps/web/vite.config.js",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:load": "node tests/load/websocket.js"
+  },
+  "dependencies": {
+    "bullmq": "6.9.1",
+    "express": "5.3.0",
+    "helmet": "8.3.1",
+    "ioredis": "5.11.1",
+    "jsonwebtoken": "9.0.3",
+    "pg": "8.23.1",
+    "web-push": "3.6.7",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "supertest": "7.3.2",
+    "vitest": "4.1.12"
+  }
+}
