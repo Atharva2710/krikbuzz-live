@@ -78,7 +78,11 @@ export function subscribe(baseUrl, since, eventTypes = []) {
       if (socket.readyState === WebSocket.CLOSED) {
         throw new Error(`Socket closed while waiting for ${description}: ${errors.join(', ')}`);
       }
-      await once(changes, 'update', { signal });
+      try {
+        await once(changes, 'update', { signal });
+      } catch (error) {
+        throw new Error(`No matching WebSocket frame arrived for ${description} in ${timeoutMs}ms`, { cause: error });
+      }
       match = check();
     }
     return match;

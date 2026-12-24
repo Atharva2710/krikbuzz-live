@@ -89,6 +89,7 @@ function start(script, env) {
 
   return {
     child,
+    diagnostics: () => ({ script, code: child.exitCode, signal: child.signalCode, stderr }),
     async complete() {
       const [code] = await exited;
       if (code !== 0) throw new Error(`${script} exited with status ${code}: ${stderr}`);
@@ -129,6 +130,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
   const processes = [];
   const cleanup = [];
   let schemaCreated = false;
+  let phase = 'fixture setup';
   try {
     await owner.query(`CREATE SCHEMA "${schemaName}"`);
     schemaCreated = true;
@@ -159,6 +161,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     const worker = start('apps/worker/server.js', env);
     processes.push(api, worker);
 
+    phase = 'baseline delivery';
     const initial = await eventually(async () => {
       const match = await readMatch(origin);
       return match.lastSeq >= 1 && match.lastSeq;
@@ -167,6 +170,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     cleanup.push(feed.close);
     await feed.ready;
 
+    phase = 'Redis connectivity loss';
     redisGate.setAvailable(false);
     try {
       await feed.waitForSeq(initial + 2, 15000);
@@ -180,6 +184,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
 
     // PostgreSQL remains reachable to the test so it can observe the authoritative
     // watermark while both application processes have lost their database access.
+    phase = 'PostgreSQL connectivity loss';
     pgGate.setAvailable(false);
     let persistedWhileDown;
     try {
@@ -195,6 +200,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
       pgGate.setAvailable(true);
     }
 
+    phase = 'PostgreSQL reconnect';
     await feed.waitForSeq(persistedWhileDown + 1, 15000);
     const recovered = feed.frames.at(-1).frame.seq;
     expect(feed.frames.map(({ frame }) => frame.seq)).toEqual(
@@ -203,10 +209,12 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     expect(api.child.exitCode).toBeNull();
     expect(worker.child.exitCode).toBeNull();
 
+    phase = 'worker shutdown';
     await worker.stop();
     const stored = await readMatch(origin);
     await sleep(3400);
     expect((await readMatch(origin)).lastSeq).toBe(stored.lastSeq);
+    phase = 'worker restart';
     const restartedWorker = start('apps/worker/server.js', {
       ...env,
       AI_PROVIDER: 'groq',
@@ -217,6 +225,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     });
     processes.push(restartedWorker);
     await feed.waitForSeq(stored.lastSeq + 1, 15000);
+    phase = 'persisted AI backlog recovery';
     const enriched = await eventually(async () => {
       const [ball] = await readBalls(origin, stored.lastSeq - 1);
       return ball?.commentarySource === 'ai' && ball;
@@ -224,6 +233,9 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     expect(enriched.seq).toBe(stored.lastSeq);
     expect(enriched.commentary).toEqual(expect.any(String));
     expect(provider.requests.length).toBeGreaterThan(0);
+  } catch (error) {
+    const diagnostics = processes.map((process) => process.diagnostics());
+    throw new Error(`Recovery failed during ${phase}: ${JSON.stringify(diagnostics)}`, { cause: error });
   } finally {
     await Promise.allSettled(processes.reverse().map((process) => process.stop()));
     await Promise.allSettled(cleanup.reverse().map((dispose) => dispose()));
