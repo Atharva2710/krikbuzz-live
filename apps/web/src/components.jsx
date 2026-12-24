@@ -102,6 +102,8 @@ export function Scorecard({ state }) {
           <div className="table-wrapper"><table><thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th><th scope="col">4s</th><th scope="col">6s</th><th scope="col">Status</th></tr></thead>
             <tbody>{card.batters.map(batter => <tr key={batter.name}><th scope="row">{batter.name}</th><td>{batter.runs}</td><td>{batter.balls}</td><td>{batter.fours}</td><td>{batter.sixes}</td><td>{batter.out ? 'Out' : batter.balls ? 'Not out' : '—'}</td></tr>)}</tbody></table></div>
           <p className="muted">Extras {card.extras} · {card.overs} overs</p>
+          {card.bowling?.length > 0 && <div className="table-wrapper"><table><thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Runs</th><th scope="col">Wickets</th></tr></thead>
+            <tbody>{card.bowling.map((bowler, index) => <tr key={index}><th scope="row">{bowler.name}</th><td>{overs(bowler.legal)}</td><td>{bowler.runs}</td><td>{bowler.wickets}</td></tr>)}</tbody></table></div>}
         </>}
       </article>;
     })}
@@ -176,7 +178,7 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
       <h3>Prediction receipts</h3>
       {auth ? receipts.length === 0 && <Notice>Your saved predictions will appear here.</Notice> : <Notice>Sign in to see your receipts.</Notice>}
       {receipts.length > 0 && <div className="table-wrapper"><table><thead><tr><th scope="col">Match</th><th scope="col">Innings</th><th scope="col">Over</th><th scope="col">Pick</th><th scope="col">Outcome</th></tr></thead>
-        <tbody>{receipts.map(item => <tr key={item.id ?? [item.cycle, item.innings, item.over].join('/')}><td>{item.cycle}</td><td>{item.innings}</td><td>{item.over}</td><td>{item.bucket}</td><td>{item.points == null ? 'Pending' : item.points + ' pts'}{item.actualRuns != null && ' · ' + item.actualRuns + ' runs'}{item.lockedSeq != null && ' · locked at #' + item.lockedSeq}</td></tr>)}</tbody></table></div>}
+        <tbody>{receipts.map(item => <tr key={item.id ?? [item.cycle, item.innings, item.over].join('/')}><td>{item.cycle}</td><td>{item.innings}</td><td>{item.over}</td><td>{item.bucket}</td><td>{item.voidedSeq != null ? 'Voided at #' + item.voidedSeq : item.points == null ? item.lockedSeq != null ? 'Locked' : 'Pending' : item.points + ' pts'}{item.actualRuns != null && ' · ' + item.actualRuns + ' runs'}{item.lockedSeq != null && ' · locked at #' + item.lockedSeq}</td></tr>)}</tbody></table></div>}
     </div>}
   </section>;
 }

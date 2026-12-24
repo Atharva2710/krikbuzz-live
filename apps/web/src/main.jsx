@@ -74,6 +74,8 @@ function App() {
   const token = auth?.token;
   const receipts = token && savedReceipts?.token === token ? savedReceipts.rows : [];
   const currentCycle = match?.state?.cycle;
+  const lastBall = balls.at(-1);
+  const predictionUpdateSeq = lastBall?.firstInOver || lastBall?.inningsEnded ? lastBall.seq : null;
 
   useEffect(() => {
     function update() { setTab(tabFromHash()); }
@@ -127,6 +129,10 @@ function App() {
     }
     if (lastEvent.type === 'connected') refreshChat();
   }, [lastEvent, refreshLeaderboard, refreshReceipts, refreshChat]);
+
+  useEffect(() => {
+    if (predictionUpdateSeq) refreshReceipts();
+  }, [predictionUpdateSeq, refreshReceipts]);
 
   useEffect(() => {
     if (!currentCycle) return;
