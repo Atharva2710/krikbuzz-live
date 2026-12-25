@@ -82,3 +82,19 @@ it('rejects invalid WAV input and sends a bounded PCM clip to Sarvam transcripti
   expect(body.get('model')).toBe('saaras:v4');
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it('asks Sarvam to enforce the exact batch schema when one is supplied', async () => {
+  const schema = {
+    type: 'object', required: ['choices'], additionalProperties: false,
+    properties: { choices: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'integer', enum: [0, 1, 2] } } },
+  };
+  const redis = { get: vi.fn().mockResolvedValue(null), eval: vi.fn().mockResolvedValue(0) };
+  const request = vi.fn().mockResolvedValue(Response.json({
+    choices: [{ finish_reason: 'stop', message: { content: '{"choices":[0,2]}' } }],
+  }));
+  const provider = createProvider({ redis, env, request });
+  await expect(provider.json('Choose two indexes.', {}, { schema })).resolves.toEqual({ choices: [0, 2] });
+  expect(JSON.parse(request.mock.calls[0][1].body).response_format).toEqual({
+    type: 'json_schema', json_schema: { name: 'match_enrichment', strict: true, schema },
+  });
+});

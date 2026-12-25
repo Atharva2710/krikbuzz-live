@@ -30,3 +30,24 @@ Illustrative daily mix assumes 500 input and 60 output tokens per completed chat
 | Higher usage at the default shared chat request ceiling | 100 | ₹1.33 | ₹41.36 | ₹50.70 |
 
 These are usage scenarios. With ten daily TTS misses at the 240-character cap, TTS alone could cost ₹7.20/day. Tune the voice cap or leave voice disabled if it is outside the approved demo allocation.
+
+## Release benchmark on December 26
+
+The original 40-item request returned HTTP 200 but the worker deferred invalid content. That attempt used 642 input and 98 output tokens (₹0.00887). The worker then requested a strict JSON schema from Sarvam with one reaction per delivery and three choices per innings ending. It still validates every selection before writing to PostgreSQL.
+
+A seeded run committed 100 deliveries through the application store and enriched them using the actual worker on disposable PostgreSQL. Three requests covered **40, 40 and 20 deliveries**, including three innings endings. All 100 commentary lines retained the exact text derived from the persisted deliveries, with 14 distinct reactions. All three innings summaries had three distinct facts. A repeat worker scan generated no new provider requests. Response times were 1,049, 291 and 311 ms. These provider timings cover a sample of three.
+
+The successful run used **1,799 input and 242 output tokens** (17.99 and 2.42 per delivery on average, including prompt overhead and summaries) and cost **₹0.02404 per 100 deliveries** at published rates, or **₹0.2404 per 1,000** at the same sample mix. Including the initially rejected batch brings the additional benchmark estimate to **₹0.03291** before tax. The exact additional dashboard debit is pending. The prior ₹0.08 smoke debit and 99.92 remaining credits were confirmed by the project owner before this benchmark.
+
+The published-rate upper bound for the four actual attempts was below ₹1.43 before tax, assuming 32,768 input tokens and up to 1,120 output tokens per request. There were zero automatic live retries. Provider throttling and malformed-output recovery remain covered in fixture tests. [Sarvam structured outputs](https://docs.sarvam.ai/api/token-factory/chat-completions#structured-outputs-json)
+
+The simulator's 2.9-second minimum plus its 100 ms polling cadence yields roughly **28,800–29,800 deliveries per day** in steady state. At a 90-second AI scan, continuous mode needs around 960 batches per day. The 20- and 40-delivery samples imply about 580 input and 76 output tokens for an illustrative 31-delivery batch. The scenarios below use that typical batch, a 2% extra paid-attempt allowance, and ₹0.88/day for 30 interactive chat calls plus sample TTS/STT usage as above. They assume 37 calendar days from Dec 26 through Jan 31 and keep December chat rates for comparison.
+
+| Use through Jan 31 | Batches/day | Estimated daily | January | Dec 26–Jan 31 |
+| --- | ---: | ---: | ---: | ---: |
+| Continuous coverage | 960 | ₹8.42 | ₹261 | ₹312 |
+| Demand example | 30 | ₹1.11 | ₹34.6 | ₹41.3 |
+
+The default application request allowance of 100 per day is shared with interactive chat and cannot sustain continuous coverage. Even with a higher configured allowance, the modeled continuous cost exceeds the remaining credits. Keep demand mode for the current credit envelope and label verified fallback deliveries clearly. Under demand mode, AI commentary coverage depends on fan requests and available quota, so full every-delivery M6 coverage remains open. January tariffs and actual traffic could change either estimate. [Current Sarvam prices](https://docs.sarvam.ai/api/getting-started/pricing)
+
+The metered harness is `tests/load/sarvam-benchmark.js`. It requires an explicitly isolated loopback PostgreSQL database, the private key in the process environment and `SARVAM_BENCHMARK=1`. It allows three calls with no retries. Check current model pricing and obtain a fresh budget before running it again.

@@ -59,6 +59,12 @@ The main agent reproduced missing enrichment after removing the BullMQ schedule 
 
 QA identified the existing regression suites and bounded the live smoke using the documented 32K chat model, output caps, character limits and clip length. Independent review found that an inherited provider override could route the Sarvam key to a different host and that demand scans could miss delayed innings or let archived work crowd out new balls. The adapter pins Sarvam to its official origin. Demand scheduling now uses indexed paths and reserves at most one slot for an archived ending. A database regression uses a configured batch size of one and verifies demand mode still enriches both a recent delivery and a delayed innings ending. [Live evidence](SARVAM_AI.md)
 
+## Release readiness transaction gates
+
+Independent review found inherited provider configuration could activate billable requests in local fixtures, and Redis cleanup failure could skip PostgreSQL teardown. Fixture processes now clear named provider keys, use explicit fixture commentary settings and isolate their job and model scopes. PostgreSQL cleanup runs even if Redis cleanup fails. The reviewer approved the revised CI, transaction tests and fixture isolation.
+
+After the first CI failure, independent re-review verified the checked-out PostgreSQL client's error listener, connection eviction, and original-error preservation. Both deterministic regression cases passed.
+
 ## Evidence navigation and Time Machine
 
 Independent review found that a delayed snapshot could reopen historical mode after Return to live, or steal navigation after a tab change. The app now owns and cancels pending snapshot requests and restores focus when leaving replay. The reviewer approved the final code and the held-response browser regression.
