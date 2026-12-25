@@ -58,3 +58,7 @@ The main agent reproduced missing enrichment after removing the BullMQ schedule 
 ## Sarvam integration milestone
 
 QA identified the existing regression suites and bounded the live smoke using the documented 32K chat model, output caps, character limits and clip length. Independent review found that an inherited provider override could route the Sarvam key to a different host and that demand scans could miss delayed innings or let archived work crowd out new balls. The adapter pins Sarvam to its official origin. Demand scheduling now uses indexed paths and reserves at most one slot for an archived ending. A database regression uses a configured batch size of one and verifies demand mode still enriches both a recent delivery and a delayed innings ending. [Live evidence](SARVAM_AI.md)
+
+## Evidence navigation and Time Machine
+
+Independent review found that a delayed snapshot could reopen historical mode after Return to live, or steal navigation after a tab change. The app now owns and cancels pending snapshot requests and restores focus when leaving replay. The reviewer approved the final code and the held-response browser regression.

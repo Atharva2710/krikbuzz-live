@@ -86,16 +86,50 @@ test('shows verified evidence and opens a historical score snapshot', async ({ p
   await expect(ask.getByRole('status')).toContainText(/\d+\/\d+ after \d+\.\d+ overs/);
   await expect(ask.getByRole('listitem')).toContainText(/delivery #\d+/i);
 
+  const quotedResult = (await ask.getByRole('status').innerText()).match(/(\d+\/\d+) after (\d+\.\d+) overs/);
+  expect(quotedResult).toBeTruthy();
   const [reference] = await ask.getByRole('listitem').allTextContents();
   const sequence = reference.match(/#(\d+)/)?.[1];
   expect(sequence).toBeTruthy();
-  await sectionLinks(page).getByRole('link', { name: 'Match tools' }).click();
+  await ask.getByRole('button', { name: new RegExp('delivery #' + sequence, 'i') }).click();
   const tools = page.getByRole('region', { name: 'Match Time Machine' });
-  await tools.getByLabel('Delivery sequence').fill(sequence);
-  await tools.getByRole('button', { name: 'Open snapshot' }).click();
+  await expect(tools).toBeVisible();
   await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Return to live' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Viewing delivery #${sequence}.` })).toBeFocused();
+  const scoreboard = page.getByRole('region', { name: 'Match scoreboard' });
+  const battingScore = scoreboard.locator('.current-score');
+  await expect(battingScore).toContainText(quotedResult[1]);
+  await expect(battingScore).toContainText(quotedResult[2] + ' overs');
+  const score = await scoreboard.innerText();
+  const liveHead = async () => (await (await page.request.get('/api/matches')).json()).matches[0].lastSeq;
+  const initialHead = await liveHead();
+  await expect.poll(liveHead, { timeout: 10000 }).toBeGreaterThan(initialHead);
+  const next = tools.getByRole('button', { name: 'Next delivery' });
+  await expect(next).toBeEnabled({ timeout: 10000 });
+  expect(await scoreboard.innerText()).toBe(score);
+  await next.click();
+  await expect(page.getByText(`Viewing delivery #${Number(sequence) + 1}.`, { exact: true })).toBeVisible();
+  await tools.getByRole('button', { name: 'Previous delivery' }).click();
+  await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeVisible();
+  let releaseSnapshot;
+  const heldSnapshot = new Promise(resolve => { releaseSnapshot = resolve; });
+  await page.route('**/api/matches/demo/snapshot?seq=' + (Number(sequence) + 1), async route => {
+    const saved = await route.fetch();
+    await heldSnapshot;
+    await route.fulfill({ response: saved }).catch(() => {});
+  });
+  const requested = page.waitForRequest(url => new URL(url.url()).searchParams.get('seq') === String(Number(sequence) + 1));
+  await next.click();
+  await requested;
+  try {
+    await page.getByRole('button', { name: 'Return to live' }).click();
+    await expect(page.getByRole('main')).toBeFocused();
+  } finally {
+    releaseSnapshot();
+  }
+  await expect(tools.getByRole('button', { name: 'Open snapshot' })).toBeEnabled();
   await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Return to live' })).toBeHidden();
 });
 
 test('passes WCAG A/AA automated checks in the feed, scorecard and sign-in dialog', async ({ page }) => {

@@ -48,3 +48,7 @@ The baseline integration left commentary pending after scheduler removal (one co
 The capped live fixture smoke passed commentary selection, three innings highlights, three moderation verdicts, an evidence-backed Ask response, synthesis with local MP3 decode, and transcription of the generated voice fixture. [Provider usage, timing and cost evidence](SARVAM_AI.md)
 
 The focused suites cover key routing, quota pauses, grounding, voice caching and the shared daily budget, WAV validation, and isolated PostgreSQL/Redis commentary scheduling. CI also exercises the production-shaped frontend with mocked voice playback controls.
+
+## Evidence navigation and Time Machine
+
+Two focused Playwright tests passed against the packaged frontend with desktop and Pixel 7 profiles. The test opens an Ask citation and verifies the referenced runs, wickets and overs against the historical batting score. It waits for the live head to advance, checks that the replay score remains fixed, navigates to adjacent deliveries, and holds a snapshot response while testing Return to live and focus restoration.
