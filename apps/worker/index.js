@@ -1,5 +1,5 @@
 import { Queue, Worker } from 'bullmq';
-import { boundedInteger, createProvider } from './provider.js';
+import { boundedInteger, createProvider, InvalidAIOutput } from './provider.js';
 import { deliveryFact, metricCandidates, outcomeOf, reactions, tallySQL } from './facts.js';
 
 const commentaryPolicy = `
@@ -38,14 +38,14 @@ async function factsForInnings(pool, { match_id: matchId, seq, data }) {
   return metricCandidates({ totals: totals.rows[0], bestOver: best.rows[0], lastSeq: seq });
 }
 
-async function storeBatch(pool, updates, summaries) {
+async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(`
       WITH changed AS (
         UPDATE balls AS b
-        SET commentary = batch.commentary, commentary_source = 'ai'
+        SET commentary = batch.commentary, commentary_source = 'ai', ai_retry_after = NULL
         FROM jsonb_to_recordset($1::jsonb) AS batch(match_id text, seq bigint, commentary text)
         WHERE b.match_id = batch.match_id AND b.seq = batch.seq AND b.commentary IS NULL
         RETURNING b.match_id, b.seq, b.commentary
@@ -70,6 +70,11 @@ async function storeBatch(pool, updates, summaries) {
         'type', 'summary', 'cycle', cycle, 'innings', inning, 'seq', end_seq, 'highlights', highlights, 'source', 'ai'
       ) FROM inserted
     `, [JSON.stringify(summaries)]);
+    if (deferred.length) await client.query(`
+      UPDATE balls AS b SET ai_retry_after = clock_timestamp() + $2::int * interval '1 millisecond'
+      FROM jsonb_to_recordset($1::jsonb) AS batch(match_id text, seq bigint)
+      WHERE b.match_id = batch.match_id AND b.seq = batch.seq AND b.commentary IS NULL
+    `, [JSON.stringify(deferred), retryDelayMs]);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -79,34 +84,51 @@ async function storeBatch(pool, updates, summaries) {
   }
 }
 
-export async function enrichBatch(pool, provider, size) {
+const minimumRetryDelay = 30_000;
+
+export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay) {
   const { rows } = await pool.query(`
     SELECT match_id, seq, data FROM balls
-    WHERE commentary IS NULL ORDER BY seq, match_id LIMIT $1
+    WHERE commentary IS NULL AND (ai_retry_after IS NULL OR ai_retry_after <= clock_timestamp())
+    ORDER BY seq, match_id LIMIT $1
   `, [size]);
   if (!rows.length) return 0;
   const endings = rows.filter(ball => ball.data.inningsEnded);
   const candidates = await Promise.all(endings.map(row => factsForInnings(pool, row)));
-  const response = await provider.json(commentaryPolicy, {
-    reactions,
-    balls: rows.map(({ data }) => [outcomeOf(data), data.runs, data.extra]),
-    innings: candidates,
-  }, { maxTokens: 80 + rows.length * 6 + endings.length * 20 });
-  if (!Array.isArray(response.reactions) || response.reactions.length !== rows.length ||
-      !Array.isArray(response.highlights) || response.highlights.length !== endings.length) {
-    throw new Error('AI batch output did not match the requested delivery count');
+  let response;
+  try {
+    response = await provider.json(commentaryPolicy, {
+      reactions,
+      balls: rows.map(({ data }) => [outcomeOf(data), data.runs, data.extra]),
+      innings: candidates,
+    }, { maxTokens: 80 + rows.length * 6 + endings.length * 20 });
+  } catch (error) {
+    if (!(error instanceof InvalidAIOutput)) throw error;
   }
-  const updates = rows.map(({ match_id, seq, data }, index) => ({
-    match_id, seq, commentary: selectCommentary(data, response.reactions[index]),
-  }));
-  const summaries = endings.map(({ match_id, seq, data }, index) => ({
-    match_id, cycle: data.cycle, inning: data.innings, end_seq: seq,
-    highlights: selectHighlights(candidates[index], response.highlights[index]),
-  }));
-  if (updates.some(row => !row.commentary) || summaries.some(row => !row.highlights)) {
-    throw new Error('AI batch output included an unsupported reaction or highlight');
+  const reactionsAlign = Array.isArray(response?.reactions) && response.reactions.length === rows.length;
+  const highlightsAlign = Array.isArray(response?.highlights) && response.highlights.length === endings.length;
+  const highlightsByDelivery = new Map();
+  if (highlightsAlign) {
+    endings.forEach((row, index) => {
+      highlightsByDelivery.set(row, selectHighlights(candidates[index], response.highlights[index]));
+    });
   }
-  await storeBatch(pool, updates, summaries);
+  const updates = [];
+  const summaries = [];
+  const deferred = [];
+  for (const [index, row] of rows.entries()) {
+    const { match_id, seq, data } = row;
+    const commentary = reactionsAlign && selectCommentary(data, response.reactions[index]);
+    const highlights = highlightsByDelivery.get(row);
+    if (!commentary || (data.inningsEnded && !highlights)) {
+      deferred.push({ match_id, seq });
+      continue;
+    }
+    updates.push({ match_id, seq, commentary });
+    if (highlights) summaries.push({ match_id, cycle: data.cycle, inning: data.innings, end_seq: seq, highlights });
+  }
+  await storeBatch(pool, updates, summaries, deferred, retryDelayMs);
+  if (deferred.length) console.warn('Invalid AI output deferred for retry; verified scores remain available.');
   return updates.length;
 }
 
@@ -124,7 +146,8 @@ export function startAI({ pool, redis, env = process.env }) {
   const workerConnection = redis.duplicate({ maxRetriesPerRequest: null });
   const prefix = env.AI_QUEUE_PREFIX || 'bull';
   const queue = new Queue(queueName, { connection: queueConnection, prefix });
-  const worker = new Worker(queueName, () => enrichBatch(pool, provider, size), {
+  const retryDelayMs = Math.max(minimumRetryDelay, 2 * every);
+  const worker = new Worker(queueName, () => enrichBatch(pool, provider, size, retryDelayMs), {
     connection: workerConnection, prefix, concurrency: 1, stalledInterval: 30000,
   });
   const logError = () => console.warn('AI enrichment temporarily unavailable; verified scores continue.');

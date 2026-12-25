@@ -12,6 +12,8 @@ const providers = {
   },
 };
 
+export class InvalidAIOutput extends Error {}
+
 export function boundedInteger(value, fallback, min, max) {
   const number = Number(value);
   return value !== '' && Number.isInteger(number) && number >= min && number <= max ? number : fallback;
@@ -122,17 +124,27 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
         await redis.set(pauseKey, '1', 'EX', seconds).catch(() => {});
       }
       if (!response.ok) throw new Error(`AI provider returned HTTP ${response.status}`);
-      const value = await response.json();
-      const tokens = value.usage?.total_tokens;
+      let value;
+      try {
+        value = await response.json();
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        throw new InvalidAIOutput('AI provider returned an invalid response body');
+      }
+      const tokens = value?.usage?.total_tokens;
       if (Number.isSafeInteger(tokens) && tokens > 0 && tokens < reserve) {
         // An expired window must never be recreated by a late provider response.
         await redis.eval(releaseScript, 2, ...keys.slice(2), reserve - tokens).catch(() => {});
       }
-      const completion = value.choices?.[0];
+      const completion = value?.choices?.[0];
       if (completion?.finish_reason !== 'stop' || typeof completion.message?.content !== 'string') {
-        throw new Error('AI provider returned an incomplete response');
+        throw new InvalidAIOutput('AI provider returned an incomplete response');
       }
-      return JSON.parse(completion.message.content);
+      try {
+        return JSON.parse(completion.message.content);
+      } catch {
+        throw new InvalidAIOutput('AI provider returned invalid structured content');
+      }
     },
   };
 }
