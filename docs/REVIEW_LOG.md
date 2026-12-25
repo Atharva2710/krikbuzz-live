@@ -50,3 +50,7 @@ Independent QA ran the fixed API and worker against disposable PostgreSQL schema
 ## Corrective milestone 2 · Browser reconnect
 
 The main agent finished the preserved implementation and regression work. The independent reviewer verified replay-head retry after a transient database error, continuity through a new commit after the captured head, old-socket callback isolation, interrupted replay and legacy client compatibility. The reviewer identified the held initial request and a test assertion that treated unrelated notifications as ball frames. The bootstrap controller now cancels stale work. The test asserts watermark ordering relative to ball frames. Real local Compose browser verification passed on desktop and mobile.
+
+## Corrective milestone 3 · AI scheduler recovery
+
+The main agent reproduced missing enrichment after removing the BullMQ schedule and global-concurrency metadata while the worker and PostgreSQL remained live. The corrective worker checks for missing scheduler metadata, preserves healthy cadence, and restores the single global consumer limit on recovery. Independent review verified unchanged healthy cadence, a transient Redis read failure, non-overlapping checks and a shutdown guard before scheduler upsert. The final disposable PostgreSQL, Redis and unit run passed all 17 tests. The test uses targeted Redis metadata removal and a local HTTP provider fixture.

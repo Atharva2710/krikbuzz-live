@@ -35,6 +35,11 @@ jobs:
         env:
           QA_STARTUP_DATABASE_URL: postgres://krikbuzz:krikbuzz@127.0.0.1:55432/krikbuzz
           QA_STARTUP_REDIS_URL: redis://127.0.0.1:56379
+      - name: Test persistence and AI scheduler recovery
+        run: npm test -- tests/integration/ai-worker.test.js
+        env:
+          AI_TEST_DATABASE_URL: postgres://krikbuzz:krikbuzz@127.0.0.1:55432/krikbuzz
+          AI_TEST_REDIS_URL: redis://127.0.0.1:56379
       - run: docker compose logs --tail 40
         if: failure()
   browser:

@@ -111,6 +111,8 @@ export async function enrichBatch(pool, provider, size) {
 }
 
 const queueName = 'grounded-match-ai';
+const scheduleId = 'scan-persisted-deliveries';
+const scheduleCheckInterval = 5000;
 
 export function startAI({ pool, redis, env = process.env }) {
   const provider = createProvider({ redis, env });
@@ -130,37 +132,44 @@ export function startAI({ pool, redis, env = process.env }) {
   worker.on('error', logError);
   queue.on('error', logError);
 
-  const installSchedule = async () => {
-    await queue.setGlobalConcurrency(1);
-    await queue.upsertJobScheduler('scan-persisted-deliveries', { every }, {
-      name: 'enrich-persisted-deliveries',
-      opts: {
-        attempts: 2, backoff: { type: 'exponential', delay: 5000 },
-        removeOnComplete: { count: 10 }, removeOnFail: { count: 25 },
-      },
-    });
-  };
-
-  // Keep retrying initialization after an outage. A repeat schedule stored in Redis survives process exits.
   let closed = false;
-  let timer;
-  async function recoverSchedule() {
-    if (closed) return;
-    try { await installSchedule(); } catch (error) {
+  let configured = false;
+  let checking = false;
+
+  async function reconcileSchedule() {
+    if (closed || checking) return;
+    checking = true;
+    try {
+      // Redis can come back empty while PostgreSQL still has work to enrich.
+      if (configured && await queue.getJobScheduler(scheduleId)) return;
       if (closed) return;
-      logError(error);
-      timer = setTimeout(recoverSchedule, 5000);
-      timer.unref();
+      await queue.setGlobalConcurrency(1);
+      if (closed) return;
+      await queue.upsertJobScheduler(scheduleId, { every }, {
+        name: 'enrich-persisted-deliveries',
+        opts: {
+          attempts: 2, backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: { count: 10 }, removeOnFail: { count: 25 },
+        },
+      });
+      configured = true;
+    } catch {
+      if (!closed) logError();
+    } finally {
+      checking = false;
     }
   }
-  const ready = recoverSchedule();
+
+  const ready = reconcileSchedule();
+  const timer = setInterval(reconcileSchedule, scheduleCheckInterval);
+  timer.unref();
 
   return {
     enabled: true,
     ready,
     async close() {
       closed = true;
-      clearTimeout(timer);
+      clearInterval(timer);
       await worker.close();
       await queue.close();
       workerConnection.disconnect();

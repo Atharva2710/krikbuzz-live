@@ -38,3 +38,7 @@ Independent QA observed five failing scenarios on baseline, four in the initial 
 ## Browser reconnect correction
 
 The desktop baseline replayed persisted deliveries but failed to show a recap when the reconnect HTTP head lookup was blocked. The corrected packaged stack passed six browser checks in 17.5 seconds. Desktop and Pixel 7 profiles each verified a persisted, contiguous reconnect and recap with exact statistics, legacy WebSocket frames, and recovery from a held initial request. The independent reviewer also exercised a transient head lookup failure and stale socket callbacks with controlled fixtures. Public-network evidence is pending.
+
+## AI scheduler recovery correction
+
+The baseline integration left commentary pending after scheduler removal (one control passed, one regression failed). The fixed revision passed 17 unit and disposable PostgreSQL/Redis integration tests. The regression asserts enrichment without worker restart, restored Redis scheduler and global concurrency, and exactly one commentary outbox record. Provider data is fixture-backed. CI now runs this regression explicitly.
