@@ -10,9 +10,11 @@ PostgreSQL preserves the score, receipts and replay across match cycles, while b
 
 - [ ] Judge-accessible source repository under Atharva2710. The repository is currently private by owner instruction; the original brief requires public source.
 - [x] Architecture, API contract, AI attribution and walkthrough documentation.
+- [x] Local packaged stack, 50-client test, replica failover and backup restore. See [rehearsal results](RELEASE_REHEARSAL.md).
 - [ ] Public HTTPS URL opens in an incognito window.
 - [ ] Exact routes and reconnect behavior verified at the public URL.
-- [ ] Authorized provider verified for commentary, Ask and moderation, with quota through January 31.
+- [x] Capped live Sarvam benchmarks for commentary, Ask, moderation, innings highlights and speech.
+- [ ] Approve the production commentary mode and recheck January provider pricing and quota.
 - [ ] Live wicket push and supported-browser voice verified.
 - [ ] Fifty simultaneous WebSocket clients measured across two deployed API instances.
 - [ ] Production deployment cost, retention and expiration verified.

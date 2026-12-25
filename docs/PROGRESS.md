@@ -11,3 +11,5 @@ The engineering audit baseline is `8648126`. See [the audit](ENGINEERING_AUDIT.m
 The startup isolation correction is independently verified locally. It preserves ordered score delivery through malformed optional AI and push configuration and retains valid fixture behavior. See the correction history and test scope in REVIEW_LOG.md. Browser reconnect ownership and recap verification are next in the audit priority list.
 
 Startup isolation merged at `e1976c6` and [merged-main CI passed](https://github.com/Atharva2710/krikbuzz-live/actions/runs/51735045274). The AWS Mumbai preflight and browser reconnect correction are active. The main agent owns implementation and tests with one independent reviewer per critical milestone. AWS resources remain subject to prior owner approval.
+
+December 26 IST. The release transaction and recovery gates merged in PR #10, and the Sarvam batch schema and live benchmark merged in PR #11. The local production Compose rehearsal passed a two-replica 50-client load run, API shutdown and restart, and PostgreSQL backup restore. See [rehearsal evidence](RELEASE_REHEARSAL.md). AWS remains blocked at EC2 access.
