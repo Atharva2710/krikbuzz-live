@@ -22,6 +22,7 @@ Optional 15-second local load steps also passed. Each delivered five committed d
 ## Fault and backup evidence
 
 - Stopped API 1 after a known delivery, then subscribed via Nginx from that sequence. Deliveries 40 and 41 arrived once and in order from the surviving API. The reconnect-and-delivery probe took 5,651 ms, including simulator cadence. Restarted API 1 and observed a healthy response.
+- Published four duplicate and out-of-order notification fixtures to the isolated Redis channel. The proxied client received persisted sequences 399 and 400 in order with no duplicates.
 - The gated recovery suite cuts Redis, then PostgreSQL connections, and restarts the worker. The repository test verifies persisted sequence continuity and fixture-backed AI backlog recovery. Its first CI run found a real crash on an idle interval inside a transaction. PR #10 fixed the checked-out-client error handling.
 - A custom-format PostgreSQL dump was restored into a separate disposable database. The restored match watermark and max sequence were both 67, with exactly 67 delivery rows from sequence 1.
 - The production browser build passed offline and mocked speech/playback tests on desktop and Pixel 7 profiles. External push receipt, physical microphone access and public TLS remain separate release checks.
