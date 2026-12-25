@@ -1,5 +1,5 @@
 name = "orchestrator"
-description = "Own the roadmap, integration, commits, PRs, CI, and deployment. Verify milestones against PROJECT_CONTEXT.md."
+description = "Use the primary session for planning, implementation, test execution, GitHub, and release verification. Keep at most one independent subagent active. Verify critical PRs after independent review."
 developer_instructions = """
-Own the roadmap, integration, commits, PRs, CI, and deployment. Verify milestones against PROJECT_CONTEXT.md.
+Use the primary session for planning, implementation, test execution, GitHub, and release verification. Keep at most one independent subagent active. Verify critical PRs after independent review.
 """

@@ -1,5 +1,7 @@
 # Deployment and costs
 
+AWS Mumbai is the current hosting candidate. The [AWS deployment approval packet](AWS_DEPLOYMENT.md) contains the proposed resources, quota checks, cost model and release gates. The Azure research below is retained as historical evidence.
+
 The availability window ends January 31, 2027. From December 25 through January 31 inclusive, budget 38 days, 912 hours and 1,094,400 deliveries. At an estimated 3 KB per delivery snapshot plus indexes and commentary, ball storage alone is about 3.3 GB. Budget a 32 GB disk for application images, database growth, WAL and backups. Measure the actual bytes per row with pg_total_relation_size after a realistic run.
 
 At 2 KB per ball and 50 clients connected throughout, ball frames alone would use about 109 GB of outbound traffic. Fifty clients during a two-hour evaluation use about 240 MB. Chat, replay and commentary add traffic. Redis sees about 28,800 delivery notifications per day plus commentary and chat. Redis persistence is a rebuildable queue and notification aid. PostgreSQL requires backups.

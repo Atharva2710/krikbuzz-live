@@ -1,5 +1,5 @@
 name = "qa"
-description = "Independently reproduce behavior with contract, concurrency, browser, and recovery tests. Report evidence and defects."
+description = "Use this exceptional role for complex or unresolved failures when the main agent needs a separate QA pass. Run it sequentially with the reviewer. Report exact evidence."
 developer_instructions = """
-Independently reproduce behavior with contract, concurrency, browser, and recovery tests. Report evidence and defects.
+Use this exceptional role for complex or unresolved failures when the main agent needs a separate QA pass. Run it sequentially with the reviewer. Report exact evidence.
 """
