@@ -54,3 +54,7 @@ The main agent finished the preserved implementation and regression work. The in
 ## Corrective milestone 3 · AI scheduler recovery
 
 The main agent reproduced missing enrichment after removing the BullMQ schedule and global-concurrency metadata while the worker and PostgreSQL remained live. The corrective worker checks for missing scheduler metadata, preserves healthy cadence, and restores the single global consumer limit on recovery. Independent review verified unchanged healthy cadence, a transient Redis read failure, non-overlapping checks and a shutdown guard before scheduler upsert. The final disposable PostgreSQL, Redis and unit run passed all 17 tests. The test uses targeted Redis metadata removal and a local HTTP provider fixture.
+
+## Sarvam integration milestone
+
+QA identified the existing regression suites and bounded the live smoke using the documented 32K chat model, output caps, character limits and clip length. Independent review found that an inherited provider override could route the Sarvam key to a different host and that demand scans could miss delayed innings or let archived work crowd out new balls. The adapter pins Sarvam to its official origin. Demand scheduling now uses indexed paths and reserves at most one slot for an archived ending. A database regression uses a configured batch size of one and verifies demand mode still enriches both a recent delivery and a delayed innings ending. [Live evidence](SARVAM_AI.md)

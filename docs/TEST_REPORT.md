@@ -42,3 +42,9 @@ The desktop baseline replayed persisted deliveries but failed to show a recap wh
 ## AI scheduler recovery correction
 
 The baseline integration left commentary pending after scheduler removal (one control passed, one regression failed). The fixed revision passed 17 unit and disposable PostgreSQL/Redis integration tests. The regression asserts enrichment without worker restart, restored Redis scheduler and global concurrency, and exactly one commentary outbox record. Provider data is fixture-backed. CI now runs this regression explicitly.
+
+## Sarvam integration
+
+The capped live fixture smoke passed commentary selection, three innings highlights, three moderation verdicts, an evidence-backed Ask response, synthesis with local MP3 decode, and transcription of the generated voice fixture. [Provider usage, timing and cost evidence](SARVAM_AI.md)
+
+The focused suites cover key routing, quota pauses, grounding, voice caching and the shared daily budget, WAV validation, and isolated PostgreSQL/Redis commentary scheduling. CI also exercises the production-shaped frontend with mocked voice playback controls.

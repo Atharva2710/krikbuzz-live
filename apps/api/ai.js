@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { commentaryMode, commentaryDemandKey } from '../worker/commentary-mode.js';
+import { createVoice } from './voice.js';
 import { createProvider } from '../worker/provider.js';
 import { deliveryFact, overNotation, plural, tallySQL } from '../worker/facts.js';
 
@@ -70,8 +72,11 @@ function statFor(intent, { state, data }) {
   return `The target is ${target}. ${teams[1].name} need ${plural(needed, 'run')} from ${plural(balls, 'legal ball')}.`;
 }
 
-export function createAI({ pool, redis, env, request }) {
+export function createAI({ pool, redis, env = process.env, request }) {
   const provider = createProvider({ redis, env, request });
+
+  const voice = createVoice({ redis, env, request });
+  const demand = provider.enabled && commentaryMode(env, provider.name) === 'demand';
 
   async function readCached(key) {
     const raw = await redis.get(key).catch(() => null);
@@ -100,6 +105,20 @@ export function createAI({ pool, redis, env, request }) {
   }
 
   return {
+    features: { demand, voice: voice.enabled, transcription: voice.transcription },
+    transcribe: voice.transcribe,
+    async requestCommentary() {
+      if (!demand) return false;
+      await redis.set(commentaryDemandKey(env), '1', 'EX', 180, 'NX');
+      return true;
+    },
+    async voiceDelivery(matchId, seq) {
+      if (!voice.enabled) return null;
+      const { rows: [ball] } = await pool.query(
+        'SELECT commentary, data FROM balls WHERE match_id = $1 AND seq = $2', [matchId, seq],
+      );
+      return ball ? voice.speak(ball.commentary ?? deliveryFact(ball.data)) : null;
+    },
     async moderate(text) {
       if (!provider.enabled) throw new Error('AI moderation unavailable');
       const id = createHash('sha256').update(text).digest('hex');
@@ -127,7 +146,7 @@ export function createAI({ pool, redis, env, request }) {
       if (!row?.data) return { answer: 'This match is waiting for its first delivery.', source: 'verified', evidence: [] };
       const seq = Number(row.seq);
       const fact = statFor(intent, row);
-      return formatAnswer(`ai:ask:v1:${matchId}:${seq}:${intent}`, intent, fact, [{ seq, label: `Scorebook at delivery #${seq}` }]);
+      return formatAnswer(`ai:ask:v1:${provider.id}:${matchId}:${seq}:${intent}`, intent, fact, [{ seq, label: `Scorebook at delivery #${seq}` }]);
     },
 
     async catchup(matchId, since, to) {
@@ -140,7 +159,7 @@ export function createAI({ pool, redis, env, request }) {
       const fact = `Across ${totals.deliveries === 1 ? '1 delivery' : `${totals.deliveries} deliveries`}, the batting sides scored ${plural(totals.runs, 'run')} and lost ${plural(totals.wickets, 'wicket')}, with ${plural(totals.fours, 'four')} and ${plural(totals.sixes, 'six')}.`;
       const evidence = [{ seq: first, label: `First missed delivery #${first}` }];
       if (last !== first) evidence.push({ seq: last, label: `Latest delivery in recap #${last}` });
-      return formatAnswer(`ai:catchup:v1:${matchId}:${first}:${last}`, 'recent deliveries', fact, evidence);
+      return formatAnswer(`ai:catchup:v1:${provider.id}:${matchId}:${first}:${last}`, 'recent deliveries', fact, evidence);
     },
 
     async summaries(matchId, cycle) {

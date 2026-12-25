@@ -50,3 +50,12 @@ Test names below refer to files under [tests](../tests). Existing results are id
 | POST /api/matches/:id/chat | [routes](../apps/api/routes.js) | `api.test.js` with fixture and unconfigured mode |
 | POST /api/matches/:id/ask | [routes](../apps/api/routes.js) | `api.test.js`, `grounding.test.js`, `match.spec.js` |
 | POST /api/matches/:id/simulate | [routes](../apps/api/routes.js) | `api.test.js` |
+
+## Sarvam AI evidence
+
+| Requirement | Verification |
+| --- | --- |
+| M5 chat moderation | Live provider fixture for allowed banter, a blocked threat, and a blocked instruction override. Existing cross-instance chat suite uses mock moderation. |
+| M6 commentary and Ask | Worker database tests cover batching, retry, demand and scheduler recovery. Live fixture verifies valid commentary selection and a grounded score answer with evidence. |
+| G2 innings highlights | Worker database tests persist three highlights. The live fixture returned three valid selections. |
+| Voice bonus | Browser-native voice question tested with a browser fixture. Sarvam synthesis decoded locally and real transcription matched a generated clip. Browser microphone hardware and deployed HTTPS are pending. |

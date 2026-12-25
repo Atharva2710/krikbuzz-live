@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import { boundedInteger, createProvider, InvalidAIOutput } from './provider.js';
+import { commentaryMode, commentaryDemandKey } from './commentary-mode.js';
 import { deliveryFact, metricCandidates, outcomeOf, reactions, tallySQL } from './facts.js';
 
 const commentaryPolicy = `
@@ -86,12 +87,25 @@ async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
 
 const minimumRetryDelay = 30_000;
 
-export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay) {
-  const { rows } = await pool.query(`
+export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay, recentSince = null) {
+  const { rows } = recentSince === null ? await pool.query(`
     SELECT match_id, seq, data FROM balls
     WHERE commentary IS NULL AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
     ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT $1
-  `, [size]);
+  `, [size]) : await pool.query(`
+    WITH archived_ending AS (
+      SELECT match_id, seq, data FROM balls
+      WHERE commentary IS NULL AND data @> '{"inningsEnded":true}'::jsonb AND created_at < $2
+        AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
+      ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT 1
+    ), recent AS (
+      SELECT match_id, seq, data FROM balls
+      WHERE commentary IS NULL AND created_at >= $2
+        AND COALESCE(ai_retry_after, created_at) BETWEEN $2 AND statement_timestamp()
+      ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT ($1 - (SELECT count(*) FROM archived_ending))
+    )
+    SELECT * FROM recent UNION ALL SELECT * FROM archived_ending
+  `, [size, recentSince]);
   if (!rows.length) return 0;
   const endings = rows.filter(ball => ball.data.inningsEnded);
   const candidates = await Promise.all(endings.map(row => factsForInnings(pool, row)));
@@ -138,16 +152,22 @@ const scheduleCheckInterval = 5000;
 
 export function startAI({ pool, redis, env = process.env }) {
   const provider = createProvider({ redis, env });
-  if (!provider.enabled) return { enabled: false, ready: Promise.resolve(), close: async () => {} };
+  const mode = commentaryMode(env, provider.name);
+  if (!provider.enabled || !['demand', 'continuous'].includes(mode)) return { enabled: false, ready: Promise.resolve(), close: async () => {} };
 
-  const every = boundedInteger(env.AI_BATCH_INTERVAL_MS, 90000, 1000, 900000);
+  const interval = boundedInteger(env.AI_BATCH_INTERVAL_MS, 90000, 1000, 900000);
+  const every = mode === 'demand' ? Math.min(interval, 60000) : interval;
   const size = boundedInteger(env.AI_BATCH_SIZE, 40, 1, 100);
   const queueConnection = redis.duplicate();
   const workerConnection = redis.duplicate({ maxRetriesPerRequest: null });
   const prefix = env.AI_QUEUE_PREFIX || 'bull';
   const queue = new Queue(queueName, { connection: queueConnection, prefix });
   const retryDelayMs = Math.max(minimumRetryDelay, 2 * every);
-  const worker = new Worker(queueName, () => enrichBatch(pool, provider, size, retryDelayMs), {
+  const worker = new Worker(queueName, async () => {
+    if (mode === 'continuous') return enrichBatch(pool, provider, size, retryDelayMs);
+    if (!await redis.get(commentaryDemandKey(env))) return 0;
+    return enrichBatch(pool, provider, Math.max(2, size), retryDelayMs, new Date(Date.now() - 300000));
+  }, {
     connection: workerConnection, prefix, concurrency: 1, stalledInterval: 30000,
   });
   const logError = () => console.warn('AI enrichment temporarily unavailable; verified scores continue.');

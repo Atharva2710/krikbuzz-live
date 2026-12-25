@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, AudioLines, Bell, CalendarClock, Gauge, History, LockKeyhole, MessageCircle, Mic, Send, Sparkles, Trophy, X } from 'lucide-react';
+import { recordQuestion } from './speech.js';
 import { ballColor, ballMark, inningsName, matchPath, overs, request, valueFor } from './api.js';
 
 export function Notice({ children, error = false }) {
@@ -53,6 +54,44 @@ export function MatchHero({ match, status, frozen, onNotify }) {
 }
 
 export function Feed({ balls, status, summary }) {
+  const [features, setFeatures] = useState({});
+  const [action, setAction] = useState('');
+  const [notice, setNotice] = useState('');
+  const [clip, setClip] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request(matchPath + '/ai/features', { signal: controller.signal }).then(setFeatures).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  async function requestCommentary() {
+    setAction('commentary');
+    setNotice('');
+    try {
+      await request(matchPath + '/ai/commentary', { method: 'POST' });
+      setNotice('AI commentary requested for recent and upcoming deliveries.');
+    } catch (failure) {
+      setNotice(failure.message);
+    } finally {
+      setAction('');
+    }
+  }
+
+  async function hearDelivery(seq) {
+    setAction('voice');
+    setNotice('');
+    setClip(null);
+    try {
+      const { audio } = await request(matchPath + '/balls/' + seq + '/voice', { method: 'POST' });
+      setClip({ seq, audio });
+    } catch {
+      setNotice('Voice commentary is temporarily unavailable. The delivery remains available in text.');
+    } finally {
+      setAction('');
+    }
+  }
+
   const latest = balls.at(-1);
   const recent = balls.slice(-24).reverse();
   const currentOver = latest ? balls.filter(ball =>
@@ -75,6 +114,10 @@ export function Feed({ balls, status, summary }) {
         <div className="section-title"><span className="tile-icon"><AudioLines size={20} /></span><div><h2 id="commentary-heading">Ball-by-ball</h2><p className="muted">Commentary and key moments</p></div></div>
         <span className="soft-tag">{status === 'live' ? 'Live feed' : 'Saved feed'}</span>
       </header>
+      {status === 'live' && features.demand && <button type="button" className="question-chip" disabled={Boolean(action)} onClick={requestCommentary}>Request AI commentary</button>}
+      {latest && status !== 'offline' && features.voice && <button type="button" className="question-chip" disabled={Boolean(action)} onClick={() => hearDelivery(latest.seq)}>Listen to delivery #{latest.seq}</button>}
+      {clip && <audio controls aria-label={'Commentary for delivery #' + clip.seq} src={'data:audio/mpeg;base64,' + clip.audio} />}
+      {notice && <Notice>{notice}</Notice>}
       {!recent.length && <Notice>Commentary will appear after the first delivery.</Notice>}
       <ol className="commentary-list">
         {recent.map(ball => <li className="commentary-row" key={ball.seq}>
@@ -189,14 +232,52 @@ export function AskCard({ auth }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcription, setTranscription] = useState(false);
+  const recording = useRef(null);
   const recognition = useRef(null);
   const voice = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
-  useEffect(() => () => recognition.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    request(matchPath + '/ai/features', { signal: controller.signal })
+      .then(features => setTranscription(features.transcription)).catch(() => {});
+    return () => {
+      controller.abort();
+      recording.current?.abort();
+      recognition.current?.abort();
+    };
+  }, []);
+
+  const canRecord = transcription && navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
+    window.AudioContext && window.OfflineAudioContext;
+
+  async function startSarvamVoice() {
+    const controller = new AbortController();
+    recording.current = controller;
+    setListening(true);
+    try {
+      const wav = await recordQuestion(controller.signal);
+      const result = await fetch(matchPath + '/voice/question', {
+        method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: controller.signal,
+      });
+      if (!result.ok) throw new Error();
+      const { transcript } = await result.json();
+      setQuestion(transcript);
+    } catch {
+      if (!controller.signal.aborted) {
+        setTranscription(false);
+        setError(voice ? 'Sarvam transcription is unavailable. Try the microphone again or type your question.' : 'Could not transcribe the recording. Please type your question.');
+      }
+    } finally {
+      if (!controller.signal.aborted) setListening(false);
+    }
+  }
 
   function startVoice() {
-    if (!voice || listening) return;
+    if (listening) return;
     setError('');
+    if (canRecord) return startSarvamVoice();
+    if (!voice) return;
     const listener = new voice();
     listener.lang = 'en-IN';
     listener.onresult = event => setQuestion(event.results[0][0].transcript);
@@ -234,7 +315,7 @@ export function AskCard({ auth }) {
     <form className="input-row" onSubmit={event => { event.preventDefault(); ask(question); }}>
       <label className="sr-only" htmlFor="match-question">Ask a match question</label>
       <input id="match-question" value={question} maxLength={350} onChange={event => setQuestion(event.target.value)} placeholder="Ask about this match…" />
-      {voice && <button type="button" className="icon-button" aria-label="Speak a question" disabled={listening || busy} onClick={startVoice}><Mic size={17} /></button>}
+      {(canRecord || voice) && <button type="button" className="icon-button" aria-label="Speak a question" disabled={listening || busy} onClick={startVoice}><Mic size={17} /></button>}
       <button className="icon-button send-button" aria-label="Send question" disabled={!question.trim() || busy}><Send size={17} /></button>
     </form>
     {listening && <Notice>Listening for your question…</Notice>}

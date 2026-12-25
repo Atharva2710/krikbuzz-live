@@ -6,6 +6,7 @@ import Redis from 'ioredis';
 import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createProvider } from '../../apps/worker/provider.js';
+import { commentaryDemandKey } from '../../apps/worker/commentary-mode.js';
 import { enrichBatch, startAI } from '../../apps/worker/index.js';
 
 const database = process.env.AI_TEST_DATABASE_URL;
@@ -26,7 +27,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -260,4 +261,37 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
       { seq: 11, commentary_source: 'ai' },
     ]);
   });
+  it('waits for demand, then enriches recent balls and delayed innings endings only', async () => {
+    await worker?.close();
+    fixtureReply = null;
+    const demandEnv = {
+      AI_PROVIDER: 'groq',
+      AI_API_KEY: 'fixture',
+      AI_BASE_URL: `http://127.0.0.1:${fixture.address().port}/v1`,
+      AI_MODEL: 'demand-' + suffix,
+      AI_QUEUE_PREFIX: prefix,
+      AI_COMMENTARY_MODE: 'demand',
+      AI_BATCH_SIZE: '1',
+      AI_BATCH_INTERVAL_MS: '1000',
+    };
+    const ball = { cycle: 9, innings: 1, over: 1, legal: 1, runs: 4, batRuns: 4, striker: 'Aarav More', bowler: 'Arjun Jadhav' };
+    await pool.query(`
+      INSERT INTO balls(match_id, seq, data, created_at)
+      VALUES ('demo', 100, $1, now() - interval '6 minutes'),
+             ('demo', 101, $2, now() - interval '6 minutes'),
+             ('demo', 102, $1, now())
+    `, [ball, { ...ball, inningsEnded: true }]);
+    worker = startAI({ pool, redis, env: demandEnv });
+    await worker.ready;
+    const read = async () => (await pool.query(
+      'SELECT seq::int, commentary_source FROM balls WHERE seq >= 100 ORDER BY seq',
+    )).rows.map(ball => ball.commentary_source);
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    expect(await read()).toEqual([null, null, null]);
+    await redis.set(commentaryDemandKey(demandEnv), '1', 'EX', 10, 'NX');
+    await vi.waitFor(async () => expect(await read()).toEqual([null, 'ai', 'ai']), { timeout: 7000 });
+    const { rows } = await pool.query('SELECT highlights FROM innings_summaries WHERE cycle = 9');
+    expect(rows[0].highlights).toHaveLength(3);
+  }, 12000);
+
 });

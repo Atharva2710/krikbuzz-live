@@ -1,4 +1,9 @@
 const providers = {
+  sarvam: {
+    endpoint: 'https://api.sarvam.ai/v2/chat/completions',
+    model: 'sarvam-105b-conversations',
+    key: 'SARVAM_API_KEY',
+  },
   groq: {
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'openai/gpt-oss-20b',
@@ -57,10 +62,10 @@ function readEndpoint(base, fallback) {
 }
 
 export function createProvider({ redis, env = process.env, request = fetch }) {
-  const name = env.AI_PROVIDER || (env.GROQ_API_KEY ? 'groq' : env.GEMINI_API_KEY ? 'gemini' : '');
+  const name = env.AI_PROVIDER || (env.GROQ_API_KEY ? 'groq' : env.GEMINI_API_KEY ? 'gemini' : env.SARVAM_API_KEY ? 'sarvam' : '');
   const settings = Object.hasOwn(providers, name) ? providers[name] : null;
-  const key = settings && (env.AI_API_KEY || env[settings.key])?.trim();
-  const endpoint = settings && readEndpoint(env.AI_BASE_URL, settings.endpoint);
+  const key = settings && (name === 'sarvam' ? env.SARVAM_API_KEY : env.AI_API_KEY || env[settings.key])?.trim();
+  const endpoint = settings && readEndpoint(name === 'sarvam' ? '' : env.AI_BASE_URL, settings.endpoint);
   const enabled = Boolean(key && endpoint);
   if (!enabled && (name || env.AI_API_KEY || env.AI_BASE_URL)) {
     console.warn('AI disabled because its configuration is incomplete or invalid.');
@@ -81,6 +86,7 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
 
   return {
     enabled,
+    name,
     id: [name, model, moderation].join('-'),
     async json(system, payload, { maxTokens = 400, safety = false } = {}) {
       if (!enabled) throw new Error('AI provider is not configured');
@@ -106,21 +112,26 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
       if (wait > 0) throw new Error('AI quota exhausted');
       const response = await request(endpoint, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        headers: {
+          ...(name === 'sarvam' ? { 'api-subscription-key': key } : { Authorization: `Bearer ${key}` }),
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           model: activeModel,
           messages: [{ role: 'system', content: system }, { role: 'user', content }],
           response_format: { type: 'json_object' },
-          max_completion_tokens: maxTokens,
+          ...(name === 'sarvam'
+            ? { max_tokens: maxTokens, ...(activeModel === 'sarvam-105b' ? { reasoning_effort: null } : {}) }
+            : { max_completion_tokens: maxTokens }),
           temperature: safety ? 0 : 0.3,
           ...(name === 'groq' && activeModel.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
         }),
         redirect: 'error',
         signal: AbortSignal.timeout(safety ? 7000 : 12000),
       });
-      if (response.status === 429) {
+      if (response.status === 429 || (name === 'sarvam' && response.status === 402)) {
         const rawDelay = response.headers.get('retry-after');
-        const seconds = boundedInteger(rawDelay ?? '', 60, 1, 86400);
+        const seconds = boundedInteger(rawDelay ?? '', response.status === 402 ? 3600 : 60, 1, 86400);
         await redis.set(pauseKey, '1', 'EX', seconds).catch(() => {});
       }
       if (!response.ok) throw new Error(`AI provider returned HTTP ${response.status}`);
