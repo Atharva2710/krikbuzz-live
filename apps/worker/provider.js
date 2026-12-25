@@ -88,7 +88,7 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
     enabled,
     name,
     id: [name, model, moderation].join('-'),
-    async json(system, payload, { maxTokens = 400, safety = false } = {}) {
+    async json(system, payload, { maxTokens = 400, safety = false, schema } = {}) {
       if (!enabled) throw new Error('AI provider is not configured');
       const activeModel = safety ? moderation : model;
       const scope = `${name}:${activeModel}`;
@@ -119,7 +119,9 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
         body: JSON.stringify({
           model: activeModel,
           messages: [{ role: 'system', content: system }, { role: 'user', content }],
-          response_format: { type: 'json_object' },
+          response_format: name === 'sarvam' && schema
+            ? { type: 'json_schema', json_schema: { name: 'match_enrichment', strict: true, schema } }
+            : { type: 'json_object' },
           ...(name === 'sarvam'
             ? { max_tokens: maxTokens, ...(activeModel === 'sarvam-105b' ? { reasoning_effort: null } : {}) }
             : { max_completion_tokens: maxTokens }),
