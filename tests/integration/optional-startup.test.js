@@ -92,6 +92,8 @@ describe.runIf(Boolean(database && redis))('optional integrations at API and sim
       AI_API_KEY: '',
       GROQ_API_KEY: '',
       GEMINI_API_KEY: '',
+      SARVAM_API_KEY: '',
+      AI_COMMENTARY_MODE: 'continuous',
       AI_BASE_URL: '',
       AI_MODEL: schema,
       AI_QUEUE_PREFIX: schema,

@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createConnection, createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Pool } from 'pg';
+import Redis from 'ioredis';
 import { expect, it } from 'vitest';
 import { readBalls, readMatch, subscribe } from '../load/client.js';
 import { startProviderFixture } from './provider-fixture.js';
@@ -154,6 +155,10 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
       AI_API_KEY: '',
       GROQ_API_KEY: '',
       GEMINI_API_KEY: '',
+      SARVAM_API_KEY: '',
+      AI_BASE_URL: '',
+      AI_COMMENTARY_MODE: 'continuous',
+      AI_QUEUE_PREFIX: schemaName,
     };
 
     await start('database/migrate.js', env).complete();
@@ -218,6 +223,7 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
     const restartedWorker = start('apps/worker/server.js', {
       ...env,
       AI_PROVIDER: 'groq',
+      AI_MODEL: 'recovery-' + schemaName,
       AI_API_KEY: 'qa-test-fixture',
       AI_BASE_URL: provider.baseUrl,
       AI_BATCH_SIZE: '10',
@@ -239,10 +245,21 @@ it.skipIf(!database || !redis)('recovers Redis fan-out, PostgreSQL and worker pr
   } finally {
     await Promise.allSettled(processes.reverse().map((process) => process.stop()));
     await Promise.allSettled(cleanup.reverse().map((dispose) => dispose()));
+    const cache = new Redis(redis, { maxRetriesPerRequest: 1, connectTimeout: 2000 });
     try {
-      if (schemaCreated) await owner.query(`DROP SCHEMA "${schemaName}" CASCADE`);
+      let cursor = '0';
+      do {
+        const [next, keys] = await cache.scan(cursor, 'MATCH', schemaName + ':*', 'COUNT', 100);
+        cursor = next;
+        if (keys.length) await cache.del(...keys);
+      } while (cursor !== '0');
     } finally {
-      await owner.end();
+      cache.disconnect();
+      try {
+        if (schemaCreated) await owner.query(`DROP SCHEMA "${schemaName}" CASCADE`);
+      } finally {
+        await owner.end();
+      }
     }
   }
 }, 100000);

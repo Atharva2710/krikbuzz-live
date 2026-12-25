@@ -48,3 +48,7 @@ The baseline integration left commentary pending after scheduler removal (one co
 The capped live fixture smoke passed commentary selection, three innings highlights, three moderation verdicts, an evidence-backed Ask response, synthesis with local MP3 decode, and transcription of the generated voice fixture. [Provider usage, timing and cost evidence](SARVAM_AI.md)
 
 The focused suites cover key routing, quota pauses, grounding, voice caching and the shared daily budget, WAV validation, and isolated PostgreSQL/Redis commentary scheduling. CI also exercises the production-shaped frontend with mocked voice playback controls.
+
+## Release readiness transaction gates
+
+Four targeted suites passed 14 tests on disposable PostgreSQL and Redis. Two database pools contended for the same scheduled delivery, six forced deliveries committed with contiguous sequences, and an injected outbox failure rolled back the match head, delivery, prediction locks, settlement and voiding. The successful retry settled the illegal chase opener and the next delivery started a new cycle. The recovery suite verified Redis and PostgreSQL interruption and worker restart. Startup and recovery fixtures ran with a dummy inherited Sarvam key and commentary mode disabled in the parent environment to verify fixture isolation.
