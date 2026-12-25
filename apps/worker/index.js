@@ -85,6 +85,23 @@ async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
   }
 }
 
+function fixedArray(length, items) {
+  return { type: 'array', minItems: length, maxItems: length, items };
+}
+
+function enrichmentSchema(ballCount, candidates) {
+  const candidateIndexes = Array.from({ length: Math.max(3, ...candidates.map(items => items.length)) }, (_, index) => index);
+  return {
+    type: 'object',
+    required: ['reactions', 'highlights'],
+    additionalProperties: false,
+    properties: {
+      reactions: fixedArray(ballCount, { type: 'integer', enum: [0, 1, 2] }),
+      highlights: fixedArray(candidates.length, fixedArray(3, { type: 'integer', enum: candidateIndexes })),
+    },
+  };
+}
+
 const minimumRetryDelay = 30_000;
 
 export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay, recentSince = null) {
@@ -115,7 +132,7 @@ export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRe
       reactions,
       balls: rows.map(({ data }) => [outcomeOf(data), data.runs, data.extra]),
       innings: candidates,
-    }, { maxTokens: 80 + rows.length * 6 + endings.length * 20 });
+    }, { maxTokens: 80 + rows.length * 6 + endings.length * 20, schema: enrichmentSchema(rows.length, candidates) });
   } catch (error) {
     if (!(error instanceof InvalidAIOutput)) throw error;
   }
