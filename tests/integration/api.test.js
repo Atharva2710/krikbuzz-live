@@ -252,20 +252,22 @@ describe.skipIf(!origin)('Krikbuzz HTTP and WebSocket contracts', () => {
       const rateFan = await createFan(app);
       const unique = randomUUID();
       const peer = peerOrigin ? client(peerOrigin) : app;
-      const statuses = [];
-      for (let index = 0; index < 6; index += 1) {
+      const attempts = await Promise.all(Array.from({ length: 6 }, async (_, index) => {
         const target = index % 2 ? peer : app;
+        const text = `QA allowed ${unique} ${index}`;
         const response = await target.post(`${matchPath}/chat`)
-          .auth(rateFan.token, { type: 'bearer' })
-          .send({ text: `QA allowed ${unique} ${index}` }).timeout(timeout);
-        statuses.push(response.status);
-      }
-      expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+          .auth(rateFan.token, { type: 'bearer' }).send({ text }).timeout(timeout);
+        return { index, text, status: response.status };
+      }));
+      expect(attempts.map(item => item.status).sort((a, b) => a - b)).toEqual([201, 201, 201, 201, 201, 429]);
+      const accepted = attempts.filter(item => item.status === 201).map(item => item.text);
       const history = await peer.get(`${matchPath}/chat`).timeout(timeout);
       expect(history.status).toBe(200);
-      expect(history.body.messages.filter(({ text }) => text.includes(unique))).toHaveLength(5);
+      expect(history.body.messages.filter(({ text }) => text.includes(unique)).map(({ text }) => text).sort())
+        .toEqual(accepted.toSorted());
       expect(history.body.messages.some(({ text }) => text === abuseText)).toBe(false);
-      const live = await watcher.waitForEvent((event) => event.message?.text === `QA allowed ${unique} 4`);
+      const fromPrimary = attempts.filter(item => item.index % 2 === 0 && item.status === 201);
+      const live = await watcher.waitForEvent(event => fromPrimary.some(item => item.text === event.message?.text));
       expect(live.message.name).toBe(rateFan.name);
     } finally {
       watcher.close();
