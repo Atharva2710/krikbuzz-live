@@ -21,3 +21,7 @@ The ball feed uses Redis as a wake-up signal. Each socket drains from its own Po
 The simulator plays five-over exhibition innings with fictional teams. Prediction windows open during the preceding over and lock on the predicted over’s first delivery, including extras. When an innings ends early, receipts mark later overs in that innings as void. An innings-ending partial over settles on actual runs. Leaderboard points span cycles.
 
 Long HTTP replays stream bounded PostgreSQL pages through a captured head sequence, with four concurrent long replays allowed per API process. The complete replay contract may transfer gigabytes near the end of the event; normal clients open on the latest score and request a short tail. Redis publishes have a deadline so an unresponsive publisher releases the advisory transaction.
+
+## Audit boundaries
+
+Match-row locking serializes competing simulator writers. The outbox treats Redis publication as an attempt and a publisher can succeed with no listening replicas. PostgreSQL replay reconciles ball delivery; chat, leaderboard and enrichment recovery across lost pub/sub notifications needs direct tests. The scheduler lives in Redis while pending delivery records live in PostgreSQL. Rebuilding the scheduler after total Redis data loss is an open corrective milestone. [Review findings](docs/REVIEW_LOG.md)

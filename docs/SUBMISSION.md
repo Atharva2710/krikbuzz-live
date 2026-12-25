@@ -8,7 +8,7 @@ PostgreSQL preserves the score, receipts and replay across match cycles, while b
 
 ## Checklist
 
-- [x] Public source repository under Atharva2710.
+- [ ] Judge-accessible source repository under Atharva2710. The repository is currently private by owner instruction; the original brief requires public source.
 - [x] Architecture, API contract, AI attribution and walkthrough documentation.
 - [ ] Public HTTPS URL opens in an incognito window.
 - [ ] Exact routes and reconnect behavior verified at the public URL.
