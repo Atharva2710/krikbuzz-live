@@ -1,5 +1,6 @@
 import webpush from 'web-push'
 import { CHANNEL, connections, createDelivery, transaction } from '../api/store.js'
+import { readVapidDetails } from '../api/push-config.js'
 import { startAI } from './index.js'
 
 const env = process.env
@@ -11,8 +12,7 @@ const publisher = redis.duplicate({ commandTimeout: 1500 })
 publisher.on('error', () => {})
 const ai = startAI({ pool, redis, env })
 ai.ready?.catch(error => console.error('AI startup:', error.message))
-const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
-if (vapid) webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
+const vapid = readVapidDetails(env)
 
 async function alerts(matchId, seq) {
   const result = await pool.query('SELECT endpoint,subscription FROM push_subscriptions WHERE match_id=$1 LIMIT 500', [matchId])
@@ -21,7 +21,7 @@ async function alerts(matchId, seq) {
       try {
         await webpush.sendNotification(row.subscription, JSON.stringify({
           title: 'Wicket!', body: 'A wicket fell in the live match.', seq,
-        }), { TTL: 60, timeout: 3000, topic: `wicket-${seq}` })
+        }), { TTL: 60, timeout: 3000, topic: `wicket-${seq}`, vapidDetails: vapid })
       } catch (error) {
         if (error.statusCode === 404 || error.statusCode === 410) {
           await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [row.endpoint])

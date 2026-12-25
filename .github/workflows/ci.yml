@@ -30,6 +30,11 @@ jobs:
       - run: npm ci
       - run: docker compose up -d --wait postgres redis
       - run: bash tests/integration/run-local.sh
+      - name: Test isolated optional integration startup
+        run: npm test -- tests/integration/optional-startup.test.js
+        env:
+          QA_STARTUP_DATABASE_URL: postgres://krikbuzz:krikbuzz@127.0.0.1:55432/krikbuzz
+          QA_STARTUP_REDIS_URL: redis://127.0.0.1:56379
       - run: docker compose logs --tail 40
         if: failure()
   browser:

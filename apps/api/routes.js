@@ -7,6 +7,7 @@ import { authRoutes } from './auth.js'
 import { initialState } from './cricket.js'
 import { ballFromRow, createDelivery, publishLater, readBalls, transaction } from './store.js'
 import { createAI } from './ai.js'
+import { readVapidDetails } from './push-config.js'
 
 const sequence = z.coerce.number().int().min(0)
 const queryCycle = z.coerce.number().int().min(1)
@@ -87,6 +88,7 @@ async function* ballHistory(pool, id, since, through) {
 export function mountRoutes(app, { pool, redis, env }) {
   let longReplays = 0
   const ai = createAI({ pool, redis, env })
+  const vapid = readVapidDetails(env)
   const auth = authRoutes(app, pool, env.JWT_SECRET, rateLimit(redis, req => `auth:${req.ip}`, 60_000, 20))
   const router = express.Router()
   app.use('/api/matches', router)
@@ -225,9 +227,9 @@ export function mountRoutes(app, { pool, redis, env }) {
     })
   })
 
-  router.get('/:id/push/key', (_req, res) => res.json({ publicKey: env.VAPID_PUBLIC_KEY || null }))
+  router.get('/:id/push/key', (_req, res) => res.json({ publicKey: vapid?.publicKey ?? null }))
   router.post('/:id/push', auth, rateLimit(redis, req => `push:${req.user.id}`, 60_000, 10), async (req, res) => {
-    if (!env.VAPID_PUBLIC_KEY) return res.status(503).json({ error: 'Wicket alerts are unavailable.' })
+    if (!vapid) return res.status(503).json({ error: 'Wicket alerts are unavailable.' })
     const subscription = pushSubscription.parse(req.body)
     const result = await pool.query(
       `INSERT INTO push_subscriptions(endpoint,user_id,match_id,subscription) VALUES($1,$2,$3,$4)
