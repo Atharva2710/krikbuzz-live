@@ -46,3 +46,7 @@ The audit's independent review is read-only. Findings identified by the orchestr
 - **Evidence scope** covers startup isolation and configured capability checks. Actual device delivery, production provider operation, Redis scheduler recovery and commentary throughput remain open.
 
 Independent QA ran the fixed API and worker against disposable PostgreSQL schemas and Redis. All six startup cases and 15 unit tests passed (21 tests across five files, 39.10 seconds). Two contiguous delivery frames agreed with persisted replay in each case. The invalid-contact regression also failed on baseline. The CI contracts job now explicitly runs the startup regression against isolated CI services.
+
+## Corrective milestone 2 · Browser reconnect
+
+The main agent finished the preserved implementation and regression work. The independent reviewer verified replay-head retry after a transient database error, continuity through a new commit after the captured head, old-socket callback isolation, interrupted replay and legacy client compatibility. The reviewer identified the held initial request and a test assertion that treated unrelated notifications as ball frames. The bootstrap controller now cancels stale work. The test asserts watermark ordering relative to ball frames. Real local Compose browser verification passed on desktop and mobile.
