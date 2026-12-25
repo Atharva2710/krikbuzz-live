@@ -68,3 +68,7 @@ After the first CI failure, independent re-review verified the checked-out Postg
 ## Offline shell refresh
 
 Independent review identified that a successful maintenance page could replace the previous usable offline shell. Promotion now requires the packaged module entry and cached release assets. A VM regression proves that missing assets or non-app HTTP 200 responses preserve the previous shell. The reviewer approved the implementation and the authenticated cache exclusion test.
+
+## Evidence navigation and Time Machine
+
+Independent review found that a delayed snapshot could reopen historical mode after Return to live, or steal navigation after a tab change. The app now owns and cancels pending snapshot requests and restores focus when leaving replay. The reviewer approved the final code and the held-response browser regression.

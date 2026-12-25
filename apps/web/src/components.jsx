@@ -226,12 +226,13 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
   </section>;
 }
 
-export function AskCard({ auth }) {
+export function AskCard({ auth, onOpenEvidence }) {
   const [question, setQuestion] = useState('');
   const [response, setResponse] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [openingEvidence, setOpeningEvidence] = useState(false);
   const [transcription, setTranscription] = useState(false);
   const recording = useRef(null);
   const recognition = useRef(null);
@@ -292,6 +293,18 @@ export function AskCard({ auth }) {
     }
   }
 
+  async function openEvidence(seq) {
+    setOpeningEvidence(true);
+    setError('');
+    try {
+      await onOpenEvidence(seq);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setOpeningEvidence(false);
+    }
+  }
+
   async function ask(text) {
     if (!text.trim() || busy) return;
     setQuestion(text);
@@ -325,7 +338,9 @@ export function AskCard({ auth }) {
       <p>{response.answer}</p>
       <small>{response.source === 'ai' ? 'AI answer' : response.source === 'unsupported' ? 'Unsupported question' : 'Match data answer'}{response.seq ? ' · Delivery #' + response.seq : ''}</small>
       {Array.isArray(response.evidence) && <ul>{response.evidence.slice(0, 5).map((item, index) =>
-        <li key={index}>{typeof item === 'string' ? item : item.label ?? (item.seq ? 'Delivery #' + item.seq : JSON.stringify(item))}</li>)}</ul>}
+        <li key={index}>{Number.isSafeInteger(item?.seq) && item.seq > 0
+          ? <button className="text-button" type="button" disabled={openingEvidence || busy} onClick={() => openEvidence(item.seq)}>{item.label || 'Delivery #' + item.seq}</button>
+          : typeof item === 'string' ? item : item?.label ?? JSON.stringify(item)}</li>)}</ul>}
     </div>}
   </section>;
 }
@@ -379,7 +394,7 @@ export function Chat({ auth, onAuth, messages, refresh, online }) {
   </section>;
 }
 
-export function MatchTools({ match, frozen, setFrozen, metrics, status }) {
+export function MatchTools({ match, frozen, openSnapshot, metrics, status }) {
   const [seq, setSeq] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -404,15 +419,13 @@ export function MatchTools({ match, frozen, setFrozen, metrics, status }) {
     return () => { disposed = true; clearInterval(timer); };
   }, []);
 
-  async function jump(event) {
-    event.preventDefault();
-    if (!seq || busy) return;
+  async function move(target) {
+    if (!target || busy) return;
     setBusy(true);
     setError('');
     try {
-      const data = await request(matchPath + '/snapshot?seq=' + encodeURIComponent(seq));
-      if (!data.ball?.state) throw new Error('No scorecard is available for that delivery.');
-      setFrozen(data.ball);
+      const ball = await openSnapshot(target);
+      if (ball) setSeq(String(ball.seq));
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -423,14 +436,20 @@ export function MatchTools({ match, frozen, setFrozen, metrics, status }) {
   return <div className="tools-stack">
     <section className="panel" aria-labelledby="history-heading">
       <div className="section-title"><span className="tile-icon"><History size={20} /></span><div><h2 id="history-heading">Match Time Machine</h2><p className="muted">Open the scorecard as it stood after a specific delivery.</p></div></div>
-      <form className="input-row" onSubmit={jump}>
+      <form className="input-row" onSubmit={event => { event.preventDefault(); move(seq); }}>
         <label className="sr-only" htmlFor="delivery-seq">Delivery sequence</label>
         <input id="delivery-seq" type="number" min="1" max={match?.lastSeq || undefined} value={seq} placeholder="Delivery number" onChange={event => setSeq(event.target.value)} required />
         <button className="primary-button" disabled={busy}>{busy ? 'Loading…' : 'Open snapshot'}</button>
       </form>
       {match?.lastSeq > 0 && <p className="muted">Delivery numbers 1–{match.lastSeq}</p>}
       {error && <Notice error>{error}</Notice>}
-      {frozen && <Scorecard state={frozen.state} />}
+      {frozen && <>
+        <div className="question-chips" role="group" aria-label="Historical delivery navigation">
+          <button type="button" className="question-chip" disabled={busy || frozen.seq <= 1} onClick={() => move(frozen.seq - 1)}>Previous delivery</button>
+          <button type="button" className="question-chip" disabled={busy || frozen.seq >= match?.lastSeq} onClick={() => move(frozen.seq + 1)}>Next delivery</button>
+        </div>
+        <Scorecard state={frozen.state} />
+      </>}
     </section>
     <section className="panel" aria-labelledby="reliability-heading">
       <div className="section-title"><span className="tile-icon"><Gauge size={20} /></span><div><h2 id="reliability-heading">Connection health</h2><p className="muted">{loadingMetrics && !result ? 'Checking stream health…' : 'Browser and server measurements'}</p></div></div>

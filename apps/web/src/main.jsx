@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowRight, Bell, ChevronRight, Clock3, Download, History, ListOrdered, LogIn, LogOut, MessageCircle, Radio, Sparkles, Trophy, WifiOff, X } from 'lucide-react';
-import { matchPath, readStorage, request, writeStorage } from './api.js';
+import { loadSnapshot, matchPath, readStorage, request, writeStorage } from './api.js';
 import { AskCard, AuthDialog, Chat, Feed, Leaderboard, MatchHero, MatchTools, PredictionCard, Scorecard } from './components.jsx';
 import { useMatch } from './useMatch.js';
 import './styles.css';
@@ -62,6 +62,43 @@ function App() {
   const [auth, setAuth] = useState(() => readStorage(accountKey, null));
   const [authOpen, setAuthOpen] = useState(false);
   const [frozen, setFrozen] = useState(null);
+  const snapshotNotice = useRef(null);
+  const focusSnapshot = useRef(false);
+  const snapshotRequest = useRef(null);
+  const mainContent = useRef(null);
+
+  useEffect(() => {
+    if (!frozen || !focusSnapshot.current) return;
+    focusSnapshot.current = false;
+    snapshotNotice.current?.focus();
+  }, [frozen]);
+
+  const openSnapshot = useCallback(async (seq, fromEvidence = false) => {
+    snapshotRequest.current?.abort();
+    const controller = new AbortController();
+    snapshotRequest.current = controller;
+    const sourceTab = location.hash;
+    try {
+      const ball = await loadSnapshot(seq, controller.signal);
+      if (controller.signal.aborted || location.hash !== sourceTab) return null;
+      focusSnapshot.current = fromEvidence;
+      setFrozen(ball);
+      if (fromEvidence) location.hash = 'tools';
+      return ball;
+    } catch (failure) {
+      if (!controller.signal.aborted) throw failure;
+      return null;
+    } finally {
+      if (snapshotRequest.current === controller) snapshotRequest.current = null;
+    }
+  }, []);
+
+  function returnToLive() {
+    snapshotRequest.current?.abort();
+    setFrozen(null);
+    mainContent.current?.focus();
+  }
+
   const [savedReceipts, setSavedReceipts] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardError, setLeaderboardError] = useState('');
@@ -78,9 +115,9 @@ function App() {
   const predictionUpdateSeq = lastBall?.firstInOver || lastBall?.inningsEnded ? lastBall.seq : null;
 
   useEffect(() => {
-    function update() { setTab(tabFromHash()); }
+    function update() { snapshotRequest.current?.abort(); setTab(tabFromHash()); }
     window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
+    return () => { snapshotRequest.current?.abort(); window.removeEventListener('hashchange', update); };
   }, []);
 
   const refreshReceipts = useCallback(async () => {
@@ -227,12 +264,12 @@ function App() {
           : <button className="secondary-button sign-in-button" type="button" onClick={() => setAuthOpen(true)}><LogIn size={16} /><span>Sign in</span></button>}
       </div>
     </div></header>
-    <main className="frame main-content" id="main-content" tabIndex="-1">
+    <main className="frame main-content" id="main-content" tabIndex="-1" ref={mainContent}>
       <div className="breadcrumbs"><span>Cricket</span><ChevronRight size={13} /><strong>Match centre</strong></div>
       {status === 'offline' && <div className="app-alert" role="status"><WifiOff size={18} /><span>{match ? 'Offline · showing your saved scorecard.' : 'Offline · no scorecard has been saved on this device.'}</span></div>}
       {status === 'stale' && <div className="app-alert" role="status"><Radio size={18} /><span>The live feed is delayed. Your scorecard will update when deliveries resume.</span></div>}
       {status === 'reconnecting' && <div className="app-alert" role="status"><Radio size={18} /><span>Reconnecting to the live match. Missed deliveries will replay in order.</span></div>}
-      {frozen && <div className="app-alert" role="status"><Clock3 size={18} /><span>Viewing delivery #{frozen.seq}.</span><button className="text-button" type="button" onClick={() => setFrozen(null)}>Return to live <ArrowRight size={15} /></button></div>}
+      {frozen && <div className="app-alert" role="status" tabIndex={-1} ref={snapshotNotice}><Clock3 size={18} /><span>Viewing delivery #{frozen.seq}.</span><button className="text-button" type="button" onClick={returnToLive}>Return to live <ArrowRight size={15} /></button></div>}
       <MatchHero match={shownMatch} status={status} frozen={frozen} onNotify={toggleNotifications} />
       {(notifyStatus || notifyBusy) && <div className="app-alert" role="status"><Bell size={16} /><span>{notifyBusy ? 'Updating wicket notifications…' : notifyStatus}</span><button className="icon-button dismissed-alert" type="button" aria-label="Dismiss notification status" onClick={() => setNotifyStatus('')}><X size={16} /></button></div>}
       {catchup && <div className="app-alert catchup" role="status"><Sparkles size={18} /><div><strong>Match catch-up</strong><p>{catchup.count} missed {catchup.count === 1 ? 'delivery' : 'deliveries'} replayed, #{catchup.from}–#{catchup.to}. {catchupResult?.answer}</p></div><button className="icon-button dismissed-alert" type="button" aria-label="Dismiss catch-up" onClick={() => setCatchup(null)}><X size={16} /></button></div>}
@@ -243,15 +280,15 @@ function App() {
         <div className="main-column">
           {tab === 'live' && <Feed balls={frozen ? [frozen] : balls} status={frozen ? 'replay' : status} summary={frozen ? null : summary?.cycle === currentCycle ? summary : storedSummary?.cycle === currentCycle ? storedSummary : null} />}
           {tab === 'scorecard' && <Scorecard state={shownMatch?.state} />}
-          {tab === 'ask' && <AskCard auth={auth} />}
+          {tab === 'ask' && <AskCard auth={auth} onOpenEvidence={seq => openSnapshot(seq, true)} />}
           {tab === 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} expanded />}
           {tab === 'leaderboard' && <Leaderboard rows={leaderboard} error={leaderboardError} />}
           {tab === 'chat' && <Chat auth={auth} onAuth={() => setAuthOpen(true)} messages={messages} refresh={refreshChat} online={status === 'live'} />}
-          {tab === 'tools' && <MatchTools match={match} frozen={frozen} setFrozen={setFrozen} metrics={metrics} status={status} />}
+          {tab === 'tools' && <MatchTools match={match} frozen={frozen} openSnapshot={openSnapshot} metrics={metrics} status={status} />}
         </div>
         <aside className="side-column" aria-label="Fan activities">
           {tab !== 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} />}
-          {tab !== 'ask' && <AskCard auth={auth} />}
+          {tab !== 'ask' && <AskCard auth={auth} onOpenEvidence={seq => openSnapshot(seq, true)} />}
           <section className="panel shortcuts" aria-label="Match shortcuts">
             <a href="#tools"><span><History size={19} />Match Time Machine</span><ChevronRight size={16} /></a>
             <a href="#scorecard"><span><ListOrdered size={19} />Full scorecard</span><ChevronRight size={16} /></a>

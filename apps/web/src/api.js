@@ -17,6 +17,12 @@ export async function request(path, { token, body, method, signal } = {}) {
   return data;
 }
 
+export async function loadSnapshot(seq, signal) {
+  const { ball } = await request(matchPath + '/snapshot?seq=' + encodeURIComponent(seq), { signal });
+  if (!ball?.state) throw new Error('No scorecard is available for that delivery.');
+  return ball;
+}
+
 export function readStorage(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
