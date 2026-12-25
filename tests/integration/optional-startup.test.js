@@ -173,11 +173,13 @@ describe.runIf(Boolean(database && redis))('optional integrations at API and sim
   }, 20000)
 
   it.each([
-    ['invalid', { VAPID_PRIVATE_KEY: 'malformed-private-key', VAPID_SUBJECT: 'mailto:qa@example.com' }],
-    ['partial', {}],
-    ['mismatched', { VAPID_PRIVATE_KEY: webpush.generateVAPIDKeys().privateKey, VAPID_SUBJECT: 'mailto:qa@example.com' }],
+    ['invalid private key', () => ({ VAPID_PRIVATE_KEY: 'malformed-private-key', VAPID_SUBJECT: 'mailto:qa@example.com' })],
+    ['partial', () => ({})],
+    ['mismatched keys', () => ({ VAPID_PRIVATE_KEY: webpush.generateVAPIDKeys().privateKey, VAPID_SUBJECT: 'mailto:qa@example.com' })],
+    ['invalid contact', ({ privateKey }) => ({ VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: 'mailto:invalid-contact' })],
   ])('keeps scoring and hides %s VAPID configuration from subscribers', async (_case, settings) => {
-    const state = await boot({ VAPID_PUBLIC_KEY: webpush.generateVAPIDKeys().publicKey, ...settings })
+    const keys = webpush.generateVAPIDKeys()
+    const state = await boot({ VAPID_PUBLIC_KEY: keys.publicKey, ...settings(keys) })
     await assertScoring(state)
     expect(await pushKey(state.origin)).toBeNull()
     const token = await signup(state.origin)
