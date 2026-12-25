@@ -4,6 +4,7 @@ set -euo pipefail
 export DATABASE_URL="${DATABASE_URL:-postgres://krikbuzz:krikbuzz@127.0.0.1:55432/krikbuzz}"
 export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:56379}"
 export JWT_SECRET="$(openssl rand -hex 32)"
+export SARVAM_API_KEY= GEMINI_API_KEY= GROQ_API_KEY=
 export AI_PROVIDER=groq AI_API_KEY=qa-test-fixture AI_BASE_URL=http://127.0.0.1:9000/v1
 export AI_MODERATION_REQUESTS_PER_MINUTE=60 AI_MODERATION_TOKENS_PER_MINUTE=60000
 export QA_URL=http://127.0.0.1:4300 QA_URL_2=http://127.0.0.1:4301 QA_MODERATION=stub

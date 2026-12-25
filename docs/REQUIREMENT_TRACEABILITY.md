@@ -59,3 +59,11 @@ Test names below refer to files under [tests](../tests). Existing results are id
 | M6 commentary and Ask | Worker database tests cover batching, retry, demand and scheduler recovery. Live fixture verifies valid commentary selection and a grounded score answer with evidence. |
 | G2 innings highlights | Worker database tests persist three highlights. The live fixture returned three valid selections. |
 | Voice bonus | Browser-native voice question tested with a browser fixture. Sarvam synthesis decoded locally and real transcription matched a generated clip. Browser microphone hardware and deployed HTTPS are pending. |
+
+## Release readiness transaction evidence
+
+| Requirement | Verification |
+| --- | --- |
+| M2 sequence continuity and atomic writes | `transactions.test.js` covers two scheduled writers, concurrent forced writes, persisted replay and an injected outbox rollback. |
+| M4 lock, settle, void and next-cycle isolation | `transactions.test.js` proves an illegal opening delivery closes the over's prediction window and settles a completed chase, voids an unplayed over and preserves the next-cycle receipt. |
+| D6 recovery | `recovery.test.js` is now a CI contract gate for Redis and PostgreSQL outages and worker restart with a fixture provider. |

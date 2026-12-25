@@ -13,16 +13,28 @@ export function connections(env = process.env) {
 
 export async function transaction(pool, operation) {
   const client = await pool.connect()
+  let connectionError
+  const captureError = error => { connectionError = error }
+  // pg-pool handles errors on idle clients. Checked-out clients need their own listener.
+  client.on('error', captureError)
   try {
     await client.query('BEGIN')
     const result = await operation(client)
+    if (connectionError) throw connectionError
     await client.query('COMMIT')
     return result
   } catch (error) {
-    await client.query('ROLLBACK')
+    if (!connectionError) {
+      try {
+        await client.query('ROLLBACK')
+      } catch (rollbackError) {
+        connectionError = rollbackError
+      }
+    }
     throw error
   } finally {
-    client.release()
+    client.removeListener('error', captureError)
+    client.release(connectionError)
   }
 }
 
