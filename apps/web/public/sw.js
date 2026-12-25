@@ -1,14 +1,25 @@
 const CACHE = 'krikbuzz-shell-v1';
+let shellRevision = 0;
+
+async function saveShell(response, revision) {
+  if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error('Could not cache the match centre shell.');
+  }
+  const cache = await caches.open(CACHE);
+  const html = await response.clone().text();
+  if (!/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="\/assets\/[^"]+\.js"/i.test(html)) {
+    throw new Error('The response does not contain the packaged app entry.');
+  }
+  const assets = new Set([...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map(match => match[1]));
+  for (const asset of ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png']) assets.add(asset);
+  const missing = (await Promise.all([...assets].map(async asset => await cache.match(asset) ? null : asset))).filter(Boolean);
+  if (missing.length) await cache.addAll(missing);
+  if (revision === shellRevision) await cache.put('/', response);
+}
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    const response = await fetch('/', { cache: 'reload' });
-    if (!response.ok) throw new Error('Could not cache the match centre shell.');
-    const html = await response.clone().text();
-    const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map(match => match[1]);
-    await cache.addAll([...assets, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']);
-    await cache.put('/', response);
+    await saveShell(await fetch('/', { cache: 'reload', credentials: 'omit' }), ++shellRevision);
     await self.skipWaiting();
   })());
 });
@@ -28,13 +39,14 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        return await fetch(request);
-      } catch {
-        return (await caches.match('/')) ?? Response.error();
-      }
-    })());
+    const online = fetch(request);
+    if (url.pathname === '/' && !url.search && !request.headers.has('authorization')) {
+      const revision = ++shellRevision;
+      event.waitUntil(online.then(response => saveShell(response.clone(), revision)).catch(() => {
+        // Preserve the previous shell if a required asset is missing during rollout.
+      }));
+    }
+    event.respondWith(online.catch(async () => (await caches.match('/')) ?? Response.error()));
     return;
   }
 
