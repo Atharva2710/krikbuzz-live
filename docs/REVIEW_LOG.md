@@ -72,3 +72,7 @@ Independent review identified that a successful maintenance page could replace t
 ## Evidence navigation and Time Machine
 
 Independent review found that a delayed snapshot could reopen historical mode after Return to live, or steal navigation after a tab change. The app now owns and cancels pending snapshot requests and restores focus when leaving replay. The reviewer approved the final code and the held-response browser regression.
+
+## Cached restart catch-up
+
+Independent review confirmed the saved cursor and replay boundary behavior. The reviewer requested a fixture startup poll and validation of stored synchronization timestamps. Both are in the approved diff.
