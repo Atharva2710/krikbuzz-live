@@ -34,3 +34,7 @@ Baseline `8648126`. Independent QA reran the four unit files and all 15 tests pa
 ## Optional integration startup correction
 
 Independent QA observed five failing scenarios on baseline, four in the initial matrix and one in the separate malformed-contact rerun, while the valid control passed. After the correction, six integration cases and fifteen existing unit tests passed across five files in 39.10 seconds. Actual API/worker processes, PostgreSQL, Redis, and WebSockets were used. Provider output came from a local HTTP fixture. Push only exercised configuration and API availability. [Review log](REVIEW_LOG.md)
+
+## Browser reconnect correction
+
+The desktop baseline replayed persisted deliveries but failed to show a recap when the reconnect HTTP head lookup was blocked. The corrected packaged stack passed six browser checks in 17.5 seconds. Desktop and Pixel 7 profiles each verified a persisted, contiguous reconnect and recap with exact statistics, legacy WebSocket frames, and recovery from a held initial request. The independent reviewer also exercised a transient head lookup failure and stale socket callbacks with controlled fixtures. Public-network evidence is pending.
