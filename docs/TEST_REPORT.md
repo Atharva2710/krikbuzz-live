@@ -1,5 +1,9 @@
 # Test report
 
+## Packaged release rehearsal
+
+The two-replica local load, replica shutdown and backup restore measurements are recorded in [Release rehearsal](RELEASE_REHEARSAL.md).
+
 Local verification on December 25, 2026 IST used Node 26, Docker 28, PostgreSQL 17 and Redis 7. The packaged app used Node 24 and Nginx. Production and live provider evidence are pending.
 
 | Check | Result |

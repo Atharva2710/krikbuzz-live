@@ -32,3 +32,5 @@ The integration script expects the local PostgreSQL and Redis containers. Instal
 - [Feature status](docs/FEATURE_STATUS.md) and [test evidence](docs/TEST_REPORT.md)
 - [Deployment](docs/DEPLOYMENT.md) and [submission checklist](docs/SUBMISSION.md)
 - [Walkthrough guide](docs/WALKTHROUGH_GUIDE.md) and [AI attribution](docs/AI_USAGE.md)
+
+[Codebase guide](CODEBASE_GUIDE.md) · [Local production rehearsal](docs/RELEASE_REHEARSAL.md) · [Release checklist](docs/SUBMISSION.md)
