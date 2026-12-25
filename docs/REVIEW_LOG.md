@@ -62,3 +62,5 @@ QA identified the existing regression suites and bounded the live smoke using th
 ## Release readiness transaction gates
 
 Independent review found inherited provider configuration could activate billable requests in local fixtures, and Redis cleanup failure could skip PostgreSQL teardown. Fixture processes now clear named provider keys, use explicit fixture commentary settings and isolate their job and model scopes. PostgreSQL cleanup runs even if Redis cleanup fails. The reviewer approved the revised CI, transaction tests and fixture isolation.
+
+After the first CI failure, independent re-review verified the checked-out PostgreSQL client's error listener, connection eviction, and original-error preservation. Both deterministic regression cases passed.

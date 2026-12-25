@@ -52,3 +52,5 @@ The focused suites cover key routing, quota pauses, grounding, voice caching and
 ## Release readiness transaction gates
 
 Four targeted suites passed 14 tests on disposable PostgreSQL and Redis. Two database pools contended for the same scheduled delivery, six forced deliveries committed with contiguous sequences, and an injected outbox failure rolled back the match head, delivery, prediction locks, settlement and voiding. The successful retry settled the illegal chase opener and the next delivery started a new cycle. The recovery suite verified Redis and PostgreSQL interruption and worker restart. Startup and recovery fixtures ran with a dummy inherited Sarvam key and commentary mode disabled in the parent environment to verify fixture isolation.
+
+The first CI run exposed an uncaught checked-out PostgreSQL connection error in the simulator during reconnect. The transaction helper now captures disconnects while it owns the client and evicts failed connections. A failed rollback preserves the original error. Two deterministic unit cases cover these paths. The existing outage scenario remains the end-to-end regression.
