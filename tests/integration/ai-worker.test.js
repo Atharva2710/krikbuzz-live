@@ -5,7 +5,8 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { startAI } from '../../apps/worker/index.js';
+import { createProvider } from '../../apps/worker/provider.js';
+import { enrichBatch, startAI } from '../../apps/worker/index.js';
 
 const database = process.env.AI_TEST_DATABASE_URL;
 const redisURL = process.env.AI_TEST_REDIS_URL;
@@ -18,13 +19,14 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
   let pool;
   let redis;
   let fixture;
+  let fixtureReply;
   let worker;
 
   beforeAll(async () => {
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -33,6 +35,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
       let body = '';
       for await (const chunk of req) body += chunk;
       const payload = JSON.parse(JSON.parse(body).messages[1].content);
+      if (fixtureReply) return fixtureReply(res);
       const result = {
         reactions: payload.balls.map(() => 0),
         highlights: payload.innings.map(() => [0, 1, 2]),
@@ -122,4 +125,139 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
       await queue.close();
     }
   }, 14000);
+
+  it('defers an invalid delivery while persisting valid work and later retries the deferred innings', async () => {
+    await worker?.close();
+    worker = null;
+    const ball = {
+      cycle: 2, innings: 1, over: 1, legal: true, runs: 4, batRuns: 4,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 3, $1), ('demo', 4, $2)",
+      [{ ...ball, inningsEnded: true }, { ...ball, innings: 2 }]);
+
+    const mixed = { json: async () => ({ reactions: [99, 0], highlights: [[0, 1, 2]] }) };
+    await expect(enrichBatch(pool, mixed, 10)).resolves.toBe(1);
+
+    const readSaved = async () => (await pool.query(`
+      SELECT seq::int, commentary_source, ai_retry_after > clock_timestamp() AS deferred
+      FROM balls WHERE seq >= 3 ORDER BY seq
+    `)).rows;
+    expect(await readSaved()).toEqual([
+      { seq: 3, commentary_source: null, deferred: true },
+      { seq: 4, commentary_source: 'ai', deferred: null },
+    ]);
+    const emptyProvider = { json: vi.fn() };
+    await expect(enrichBatch(pool, emptyProvider, 10)).resolves.toBe(0);
+    expect(emptyProvider.json).not.toHaveBeenCalled();
+
+    await pool.query("UPDATE balls SET ai_retry_after = clock_timestamp() - interval '1 second' WHERE seq=3");
+    const valid = { json: async () => ({ reactions: [0], highlights: [[0, 1, 2]] }) };
+    await expect(enrichBatch(pool, valid, 10)).resolves.toBe(1);
+    expect(await readSaved()).toEqual([
+      { seq: 3, commentary_source: 'ai', deferred: null },
+      { seq: 4, commentary_source: 'ai', deferred: null },
+    ]);
+    const { rows } = await pool.query("SELECT event->>'type' AS type FROM outbox WHERE event->>'seq'='3' ORDER BY id");
+    expect(rows).toEqual([{ type: 'commentary' }, { type: 'summary' }]);
+  });
+
+  it('defers a response with missing positions and keeps verified commentary available', async () => {
+    const ball = {
+      cycle: 3, innings: 1, over: 1, legal: true, runs: 1, batRuns: 1,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 5, $1)", [ball]);
+    const incomplete = { json: async () => ({ reactions: [], highlights: [] }) };
+    await expect(enrichBatch(pool, incomplete, 10)).resolves.toBe(0);
+    const { rows: [stored] } = await pool.query("SELECT commentary, ai_retry_after FROM balls WHERE seq=5");
+    expect(stored.commentary).toBeNull();
+    expect(stored.ai_retry_after).toBeInstanceOf(Date);
+    const { rows: [event] } = await pool.query("SELECT COUNT(*)::int AS count FROM outbox WHERE event->>'seq'='5'");
+    expect(event.count).toBe(0);
+  });
+
+  it('defers non-JSON model content and retries a provider 429 without deferring the delivery', async () => {
+    const ball = {
+      cycle: 4, innings: 1, over: 1, legal: true, runs: 1, batRuns: 1,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    const model = 'retry-fixture-' + suffix;
+    const provider = createProvider({ redis, env: {
+      AI_PROVIDER: 'groq',
+      AI_API_KEY: 'local-fixture',
+      AI_BASE_URL: `http://127.0.0.1:${fixture.address().port}/v1`,
+      AI_MODEL: model,
+    } });
+    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 6, $1)", [ball]);
+    try {
+      fixtureReply = res => res.end(JSON.stringify({
+        choices: [{ finish_reason: 'stop', message: { content: 'not json' } }],
+      }));
+      await expect(enrichBatch(pool, provider, 10)).resolves.toBe(0);
+      const { rows: [invalid] } = await pool.query("SELECT ai_retry_after FROM balls WHERE seq=6");
+      expect(invalid.ai_retry_after).toBeInstanceOf(Date);
+
+      await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 7, $1)", [ball]);
+      fixtureReply = res => res.writeHead(429, { 'retry-after': '1' }).end();
+      await expect(enrichBatch(pool, provider, 10)).rejects.toThrow('HTTP 429');
+      const { rows: [paused] } = await pool.query("SELECT ai_retry_after FROM balls WHERE seq=7");
+      expect(paused.ai_retry_after).toBeNull();
+      await expect(enrichBatch(pool, provider, 10)).rejects.toThrow('temporarily throttled');
+      await vi.waitFor(async () => expect(await redis.exists(`ai:groq:${model}:paused`)).toBe(0),
+        { timeout: 3000 });
+
+      fixtureReply = undefined;
+      await expect(enrichBatch(pool, provider, 10)).resolves.toBe(1);
+      const { rows: [completed] } = await pool.query("SELECT commentary_source FROM balls WHERE seq=7");
+      expect(completed.commentary_source).toBe('ai');
+    } finally {
+      fixtureReply = undefined;
+    }
+  });
+
+  it('keeps ordinary commentary when the innings highlight array is misaligned', async () => {
+    const ball = {
+      cycle: 5, innings: 1, over: 1, legal: true, runs: 1, batRuns: 1,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 8, $1), ('demo', 9, $2)",
+      [{ ...ball, inningsEnded: true }, { ...ball, innings: 2 }]);
+    const incompleteHighlights = { json: async () => ({ reactions: [0, 0], highlights: [] }) };
+    await expect(enrichBatch(pool, incompleteHighlights, 10)).resolves.toBe(1);
+    const { rows } = await pool.query(`
+      SELECT seq::int, commentary_source, ai_retry_after IS NOT NULL AS deferred
+      FROM balls WHERE seq IN (8, 9) ORDER BY seq
+    `);
+    expect(rows).toEqual([
+      { seq: 8, commentary_source: null, deferred: true },
+      { seq: 9, commentary_source: 'ai', deferred: false },
+    ]);
+  });
+
+  it('gives previously queued work its turn before an older delivery becomes retryable', async () => {
+    const ball = {
+      cycle: 6, innings: 1, over: 1, legal: true, runs: 1, batRuns: 1,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query(`
+      INSERT INTO balls(match_id, seq, data, created_at, ai_retry_after)
+      VALUES ('demo', 10, $1, statement_timestamp() - interval '5 seconds', statement_timestamp() - interval '1 second'),
+             ('demo', 11, $1, statement_timestamp() - interval '2 seconds', NULL)
+    `, [ball]);
+    const valid = { json: async () => ({ reactions: [0], highlights: [] }) };
+    await expect(enrichBatch(pool, valid, 1)).resolves.toBe(1);
+    const readPair = async () => (await pool.query(`
+      SELECT seq::int, commentary_source FROM balls WHERE seq IN (10, 11) ORDER BY seq
+    `)).rows;
+    expect(await readPair()).toEqual([
+      { seq: 10, commentary_source: null },
+      { seq: 11, commentary_source: 'ai' },
+    ]);
+    await expect(enrichBatch(pool, valid, 1)).resolves.toBe(1);
+    expect(await readPair()).toEqual([
+      { seq: 10, commentary_source: 'ai' },
+      { seq: 11, commentary_source: 'ai' },
+    ]);
+  });
 });
