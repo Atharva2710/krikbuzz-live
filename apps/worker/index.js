@@ -89,8 +89,8 @@ const minimumRetryDelay = 30_000;
 export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay) {
   const { rows } = await pool.query(`
     SELECT match_id, seq, data FROM balls
-    WHERE commentary IS NULL AND (ai_retry_after IS NULL OR ai_retry_after <= clock_timestamp())
-    ORDER BY seq, match_id LIMIT $1
+    WHERE commentary IS NULL AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
+    ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT $1
   `, [size]);
   if (!rows.length) return 0;
   const endings = rows.filter(ball => ball.data.inningsEnded);

@@ -26,7 +26,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -232,6 +232,32 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     expect(rows).toEqual([
       { seq: 8, commentary_source: null, deferred: true },
       { seq: 9, commentary_source: 'ai', deferred: false },
+    ]);
+  });
+
+  it('gives previously queued work its turn before an older delivery becomes retryable', async () => {
+    const ball = {
+      cycle: 6, innings: 1, over: 1, legal: true, runs: 1, batRuns: 1,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query(`
+      INSERT INTO balls(match_id, seq, data, created_at, ai_retry_after)
+      VALUES ('demo', 10, $1, statement_timestamp() - interval '5 seconds', statement_timestamp() - interval '1 second'),
+             ('demo', 11, $1, statement_timestamp() - interval '2 seconds', NULL)
+    `, [ball]);
+    const valid = { json: async () => ({ reactions: [0], highlights: [] }) };
+    await expect(enrichBatch(pool, valid, 1)).resolves.toBe(1);
+    const readPair = async () => (await pool.query(`
+      SELECT seq::int, commentary_source FROM balls WHERE seq IN (10, 11) ORDER BY seq
+    `)).rows;
+    expect(await readPair()).toEqual([
+      { seq: 10, commentary_source: null },
+      { seq: 11, commentary_source: 'ai' },
+    ]);
+    await expect(enrichBatch(pool, valid, 1)).resolves.toBe(1);
+    expect(await readPair()).toEqual([
+      { seq: 10, commentary_source: 'ai' },
+      { seq: 11, commentary_source: 'ai' },
     ]);
   });
 });
