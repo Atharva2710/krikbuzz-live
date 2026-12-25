@@ -89,3 +89,15 @@ test('enables and disables wicket alerts with a browser-mocked push subscription
     { method: 'DELETE', authorized: true, body: payload },
   ]);
 });
+
+test('requests server voice commentary and exposes browser playback controls', async ({ page }) => {
+  await page.route('**/api/matches/demo/ai/features', route => route.fulfill({ json: { voice: true } }));
+  await page.route('**/api/matches/demo/balls/*/voice', route => route.fulfill({
+    json: { audio: 'SUQzBAAAAAAABFRTU0U=' },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Listen to delivery #\d+/ }).click();
+  const clip = page.locator('audio[controls]');
+  await expect(clip).toHaveAttribute('aria-label', /Commentary for delivery #\d+/);
+  await expect(clip).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
+});

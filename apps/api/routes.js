@@ -7,6 +7,7 @@ import { authRoutes } from './auth.js'
 import { initialState } from './cricket.js'
 import { ballFromRow, createDelivery, publishLater, readBalls, transaction } from './store.js'
 import { createAI } from './ai.js'
+import { validSpeechClip } from './voice.js'
 import { readVapidDetails } from './push-config.js'
 
 const sequence = z.coerce.number().int().min(0)
@@ -201,6 +202,27 @@ export function mountRoutes(app, { pool, redis, env }) {
     })
     res.status(201).json({ message })
   })
+
+  router.get('/:id/ai/features', (_req, res) => res.json(ai.features))
+  router.post('/:id/ai/commentary', rateLimit(redis, req => `commentary:${req.ip}`, 60_000, 2), async (_req, res) => {
+    const accepted = await ai.requestCommentary().catch(() => false)
+    if (!accepted) return res.status(503).json({ error: 'AI commentary is temporarily unavailable.' })
+    res.status(202).json({ accepted })
+  })
+  router.post('/:id/balls/:seq/voice', rateLimit(redis, req => `voice:${req.ip}`, 60_000, 4), async (req, res) => {
+    const seq = sequence.parse(req.params.seq)
+    const audio = await ai.voiceDelivery(req.matchId, seq).catch(() => null)
+    if (!audio) return res.status(503).json({ error: 'Voice commentary is temporarily unavailable.' })
+    res.json({ audio })
+  })
+
+  router.post('/:id/voice/question', rateLimit(redis, req => `speech:${req.ip}`, 60_000, 3),
+    express.raw({ type: 'audio/wav', limit: 160044 }), async (req, res) => {
+      if (!validSpeechClip(req.body)) return res.status(400).json({ error: 'Use a mono 16 kHz WAV clip up to five seconds.' })
+      const transcript = await ai.transcribe(req.body).catch(() => null)
+      if (!transcript) return res.status(503).json({ error: 'Voice transcription is unavailable. You can type your question.' })
+      res.json({ transcript })
+    })
 
   router.post('/:id/ask', rateLimit(redis, req => `ask:${req.ip}`, 60_000, 20), async (req, res) => {
     res.json(await ai.ask(req.matchId, question.parse(req.body?.question)))
