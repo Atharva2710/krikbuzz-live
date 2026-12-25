@@ -1,7 +1,9 @@
 # Progress
 
-December 25, 2026 IST. The public GitHub repository is available under the verified Atharva2710 account. Initial commit 2500d00 pushed to main, then foundation PR #1 passed CI and merged as 9eadb08.
+December 25, 2026 IST. The GitHub repository was created under the verified Atharva2710 account and is currently private by owner instruction. Initial commit 2500d00 pushed to main, then foundation PR #1 passed CI and merged as 9eadb08.
 
 The [match-centre pull request](https://github.com/Atharva2710/krikbuzz-live/pull/2) records the current release SHA and GitHub Actions. Its feat/live-match-centre integration branch includes the cricket/API core, distinct frontend and AI contributions, and independent QA/feature worktrees. Interdependent application phases share the release PR so main keeps a working foundation until the full stack passes. See TEST_REPORT.md for local evidence and FEATURE_STATUS.md for remaining work.
 
 The local Compose app runs at http://127.0.0.1:8080. It has PostgreSQL, Redis, two API instances, a worker and Nginx. Live hosted deployment is waiting for an authorized zero-cost host and a legitimate AI provider key. With access, verify remaining credit and quota, provision using DEPLOYMENT.md, run public smoke/contract/browser/load checks, and update SUBMISSION.md. The project owner submits the form.
+
+The engineering audit baseline is `8648126`. See [the audit](ENGINEERING_AUDIT.md) for the ranked correction milestones and [the review log](REVIEW_LOG.md) for findings and test provenance. The first correction protects startup from optional integration misconfiguration.

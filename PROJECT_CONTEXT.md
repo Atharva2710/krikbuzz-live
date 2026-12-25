@@ -31,4 +31,4 @@ The demo match has a stable ID and a contiguous sequence through all cycles. Pos
 
 ## Current milestone
 
-Foundation and match-centre integration have local verification. The current milestone is release hardening and GitHub CI. Production depends on a verified no-out-of-pocket hosting account, DNS/TLS provisioning and an authorized AI provider quota. See docs/PROGRESS.md and docs/TEST_REPORT.md for the branch, evidence and continuation steps.
+Foundation and match-centre integration have local verification. The current milestone is engineering audit and corrective hardening. New features are paused. See docs/ENGINEERING_AUDIT.md and docs/REQUIREMENT_TRACEABILITY.md for the evidence and acceptance gates. Production depends on a verified no-out-of-pocket hosting account, DNS/TLS provisioning and an authorized AI provider quota. See docs/PROGRESS.md and docs/TEST_REPORT.md for the branch, evidence and continuation steps.

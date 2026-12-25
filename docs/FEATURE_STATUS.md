@@ -13,4 +13,6 @@
 | PWA, push and voice | PWA offline scorecard tested in desktop and mobile Chromium. Wicket push and browser speech input implemented and verified with mocked browser interfaces. Receiving a real push and live speech recognition remain unverified. |
 | Differentiators | Historical snapshots, reconnect catch-up, evidence links, receipts and health data implemented. Local fault and latency measurements recorded. |
 
-All local evidence uses project-owned containers and fixtures on the development machine. The public repository is available. The public app and third-party provider still require authorized access.
+All local evidence uses project-owned containers and fixtures on the development machine. The source repository is private by owner instruction. The public app and third-party provider still require authorized access.
+
+See [the audit traceability matrix](REQUIREMENT_TRACEABILITY.md) for individual status, code and test references, and the boundary between verified runtime behavior and fixture coverage. The current release has no production evidence.

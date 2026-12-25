@@ -26,3 +26,7 @@ Two local API processes, 25 clients each, ran for 30 seconds. Ten deliveries spa
 The test used a local network and shared host clock. The production test must include actual network conditions and separate origins for both API replicas.
 
 The Git history scan found no tracked .env files or matches for the current local secret values. Browser-mocked voice and push tests exercise interface behavior and HTTP wiring. Physical microphone recognition and delivery through a real push service still require deployment verification.
+
+## Independent audit
+
+Baseline `8648126`. Independent QA reran the four unit files and all 15 tests passed. The orchestrator reran the socket-free cricket and grounding subset (13 passed). Independent architecture review checked a separate 40,000-delivery seeded scoring run. The fresh disposable integration rerun was blocked by automatic approval's usage limit. Results from earlier integration, load and packaged browser runs remain historical evidence. [Audit evidence and regressions](ENGINEERING_AUDIT.md)
