@@ -6,6 +6,14 @@ Use isolated worktrees for parallel tasks and agree file ownership before editin
 
 ## Corrective milestone gate
 
-Before work starts, the orchestrator announces scope, acceptance criteria, and agent assignments. Use a separate branch and PR for each meaningful correction. The implementation agent owns the patch. Independent QA owns regression design and execution; an independent reviewer examines architecture, correctness and security. The implementer resolves blocking findings, QA and review reverify, then the orchestrator verifies PR CI and checks merged main. Changes cannot rely solely on the author's review. If native agents are unavailable, disclose that and document separate implementation, QA and review passes.
+Before work starts, the main agent announces scope and acceptance criteria. Use a separate branch and PR for each meaningful correction. The main agent plans, implements, tests, debugs, and owns GitHub and release verification. For a critical milestone, assign one independent, preferably read-only reviewer. Resolve blocking findings, obtain independent re-review, then verify PR CI before merging and verify merged main. Use a separate QA agent only for complex or unresolved failures, and only after the reviewer has finished. Keep at most one subagent active. If independent approval is unavailable, leave the critical PR open and disclose the missing gate.
 
 Record genuine assignments, findings, resolutions and measured evidence in docs/REVIEW_LOG.md and map criteria in docs/REQUIREMENT_TRACEABILITY.md. Announce each milestone outcome and next milestone, with local, fixture-backed and production evidence distinctly labeled. Keep existing commits and merged PRs intact.
+
+## AWS release boundary
+
+Use temporary AWS project credentials. Keep the project in ap-south-1 and the Free Plan. Obtain explicit owner approval of the configuration and cost estimate before creating AWS resources. Keep deployment secrets local or on the approved host and exclude them from Git and test output.
+
+<!-- BEGIN AWS Agent Toolkit rules -->
+For the new AWS experience, select the existing project and its assigned Region in AWS Settings. Follow the official [AWS Agent Toolkit project guidance](https://github.com/aws/agent-toolkit-for-aws/blob/main/rules/aws-starter-rules.md). Use AWS documentation and matching Toolkit skills when available. The Krikbuzz deployment restrictions above govern all account mutations.
+<!-- END AWS Agent Toolkit rules -->

@@ -1,5 +1,5 @@
 name = "implementation"
-description = "Implement assigned contracts in JavaScript within your isolated worktree and assigned files. Report tests and assumptions."
+description = "The primary session owns implementation and tests. Use this role only if the owner explicitly changes the workflow."
 developer_instructions = """
-Implement assigned contracts in JavaScript within your isolated worktree and assigned files. Report tests and assumptions.
+The primary session owns implementation and tests. Use this role only if the owner explicitly changes the workflow.
 """
