@@ -130,3 +130,42 @@ test('reloads a saved scorecard while offline', async ({ page, context }) => {
     await context.setOffline(false);
   }
 });
+
+test('refreshes the offline shell on a same-worker deployment and excludes API data', async ({ page, context }) => {
+  test.skip(process.env.E2E_VERIFY_OFFLINE !== '1', 'Run against the packaged frontend.');
+  await openMatch(page);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.evaluate(async () => {
+    const cache = await caches.open('krikbuzz-shell-v1');
+    const saved = await cache.match('/');
+    const html = await saved.text();
+    await cache.put('/', new Response(html + '<!-- previous-offline-release -->', { headers: { 'content-type': 'text/html' } }));
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => {
+    const saved = await (await caches.open('krikbuzz-shell-v1')).match('/');
+    return (await saved.text()).includes('previous-offline-release');
+  })).toBe(false);
+  const account = await page.request.post('/api/auth/signup', {
+    data: { name: 'Offline cache fixture', email: `offline-${randomUUID()}@example.test`, password: 'offline-fixture-password' },
+  });
+  expect(account.status()).toBe(201);
+  const { token } = await account.json();
+  const privateStatus = await page.evaluate(async bearer => {
+    const response = await fetch('/api/matches/demo/predictions', { headers: { Authorization: 'Bearer ' + bearer } });
+    return response.status;
+  }, token);
+  expect(privateStatus).toBe(200);
+  const cachePaths = await page.evaluate(async () => {
+    const store = await caches.open('krikbuzz-shell-v1');
+    return (await store.keys()).map(entry => new URL(entry.url).pathname);
+  });
+  expect(cachePaths.some(path => path.startsWith('/api/'))).toBe(false);
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.getByText(/Offline · showing your saved scorecard/)).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+});
