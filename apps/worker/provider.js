@@ -44,16 +44,24 @@ for idx = 1, #KEYS do
 end
 `;
 
+function readEndpoint(base, fallback) {
+  if (!base) return fallback;
+  const url = URL.parse(base);
+  if (!url || !url.hostname || url.username || url.password || url.search || url.hash) return null;
+  const localHttp = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !localHttp) return null;
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/chat/completions';
+  return url;
+}
+
 export function createProvider({ redis, env = process.env, request = fetch }) {
   const name = env.AI_PROVIDER || (env.GROQ_API_KEY ? 'groq' : env.GEMINI_API_KEY ? 'gemini' : '');
-  const settings = providers[name];
-  const key = settings && (env.AI_API_KEY || env[settings.key]);
-  const endpoint = env.AI_BASE_URL
-    ? new URL(env.AI_BASE_URL.replace(/\/+$/, '') + '/chat/completions')
-    : settings?.endpoint;
-  if (endpoint instanceof URL && endpoint.protocol !== 'https:' &&
-      !(endpoint.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname))) {
-    throw new Error('AI_BASE_URL requires HTTPS or loopback HTTP');
+  const settings = Object.hasOwn(providers, name) ? providers[name] : null;
+  const key = settings && (env.AI_API_KEY || env[settings.key])?.trim();
+  const endpoint = settings && readEndpoint(env.AI_BASE_URL, settings.endpoint);
+  const enabled = Boolean(key && endpoint);
+  if (!enabled && (name || env.AI_API_KEY || env.AI_BASE_URL)) {
+    console.warn('AI disabled because its configuration is incomplete or invalid.');
   }
   const model = env.AI_MODEL || settings?.model;
   const moderation = env.AI_MODERATION_MODEL || settings?.moderation || model;
@@ -70,10 +78,10 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
   };
 
   return {
-    enabled: Boolean(key),
+    enabled,
     id: [name, model, moderation].join('-'),
     async json(system, payload, { maxTokens = 400, safety = false } = {}) {
-      if (!key) throw new Error('AI provider is not configured');
+      if (!enabled) throw new Error('AI provider is not configured');
       const activeModel = safety ? moderation : model;
       const scope = `${name}:${activeModel}`;
       const pauseKey = `ai:${scope}:paused`;
