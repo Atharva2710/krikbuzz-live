@@ -385,6 +385,8 @@ export function MatchTools({ match, frozen, setFrozen, metrics, status }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingMetrics, setLoadingMetrics] = useState(false);
+  const synchronizedAt = typeof metrics.lastSync === 'number' ? new Date(metrics.lastSync) : null;
+  const hasSyncTime = synchronizedAt && Number.isFinite(synchronizedAt.getTime());
 
   useEffect(() => {
     let disposed = false;
@@ -438,6 +440,10 @@ export function MatchTools({ match, frozen, setFrozen, metrics, status }) {
         <div><dt>Connection</dt><dd>{status}</dd></div><div><dt>Last delivery</dt><dd>{valueFor(match?.lastSeq)}</dd></div>
         <div><dt>Last delivery age on arrival</dt><dd>{metrics.latency == null ? '—' : metrics.latency + ' ms'}</dd></div>
         <div><dt>Reconnects</dt><dd>{metrics.reconnects}</dd></div><div><dt>Sequence gaps</dt><dd>{metrics.gaps}</dd></div>
+        <div><dt>Missed deliveries recovered</dt><dd>{metrics.recovered}</dd></div>
+        <div><dt>Last score synchronized</dt><dd>{hasSyncTime
+          ? <time dateTime={synchronizedAt.toISOString()}>{synchronizedAt.toLocaleTimeString()}</time>
+          : '—'}</dd></div>
         <div><dt>Pending outbox events</dt><dd>{valueFor(result?.outboxPending)}</dd></div><div><dt>Redis</dt><dd>{typeof result?.redis === 'boolean' ? result.redis ? 'Connected' : 'Unavailable' : valueFor(result?.redis)}</dd></div>
       </dl>
       {!result && !loadingMetrics && <Notice>Server health metrics are temporarily unavailable.</Notice>}

@@ -12,7 +12,7 @@ export function useMatch() {
   const [lastEvent, setLastEvent] = useState(null);
   const [catchup, setCatchup] = useState(null);
   const [summary, setSummary] = useState(null);
-  const [metrics, setMetrics] = useState({ reconnects: 0, gaps: 0, latency: null });
+  const [metrics, setMetrics] = useState({ reconnects: 0, gaps: 0, latency: null, recovered: 0, lastSync: initial?.lastSync ?? null });
 
   useEffect(() => {
     let disposed = false;
@@ -57,7 +57,11 @@ export function useMatch() {
     function finishReplay(current) {
       const to = current.replayHead;
       if (recapSince === null || to === null || cursor < to) return;
-      if (to > recapSince) setCatchup({ from: recapSince + 1, to, count: to - recapSince });
+      if (to > recapSince) {
+        const count = to - recapSince;
+        setCatchup({ from: recapSince + 1, to, count });
+        setMetrics(previous => ({ ...previous, recovered: previous.recovered + count }));
+      }
       recapSince = null;
     }
 
@@ -86,9 +90,12 @@ export function useMatch() {
       }));
       setBalls(previous => [...previous, ball].slice(-retained));
       const timestamp = new Date(ball.createdAt ?? '').getTime();
-      if (Number.isFinite(timestamp)) {
-        setMetrics(previous => ({ ...previous, latency: Math.max(0, Date.now() - timestamp) }));
-      }
+      const receivedAt = Date.now();
+      setMetrics(previous => ({
+        ...previous,
+        latency: Number.isFinite(timestamp) ? Math.max(0, receivedAt - timestamp) : null,
+        lastSync: receivedAt,
+      }));
       finishReplay(current);
     }
 
@@ -161,6 +168,15 @@ export function useMatch() {
         if (bootstrapRequest !== controller) return;
         const head = data.matches?.find(item => item.id === 'demo');
         if (!head) throw new Error('The demo match is unavailable.');
+        if (!navigator.onLine) return retry();
+        if (initial?.match?.id === head.id && initial.match.state &&
+            Number.isSafeInteger(cursor) && cursor > 0 && cursor <= head.lastSeq) {
+          // Preserve the cached cursor so the socket actually replays every missed delivery.
+          recapSince = cursor;
+          started = true;
+          connect();
+          return;
+        }
         const history = await request(matchPath + '/balls?since=' + Math.max(0, head.lastSeq - 36), { signal: controller.signal });
         if (bootstrapRequest !== controller) return;
         if (!navigator.onLine) return retry();
@@ -169,9 +185,7 @@ export function useMatch() {
         cursor = latest?.seq ?? head.lastSeq;
         setMatch({ ...head, lastSeq: cursor, state: latest?.state ?? head.state });
         setBalls(recent.slice(-retained));
-        if (initial?.match && cursor > initial.match.lastSeq) {
-          setCatchup({ from: initial.match.lastSeq + 1, to: cursor, count: cursor - initial.match.lastSeq });
-        }
+        setMetrics(previous => ({ ...previous, lastSync: Date.now() }));
         started = true;
         connect();
       } catch {
@@ -219,8 +233,8 @@ export function useMatch() {
   }, [initial]);
 
   useEffect(() => {
-    if (match) writeStorage(cacheKey, { match, balls });
-  }, [match, balls]);
+    if (match) writeStorage(cacheKey, { match, balls, lastSync: metrics.lastSync });
+  }, [match, balls, metrics.lastSync]);
 
   return { match, balls, status, lastEvent, catchup, setCatchup, summary, metrics };
 }
