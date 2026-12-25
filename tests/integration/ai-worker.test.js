@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { Pool } from 'pg';
 import Redis from 'ioredis';
+import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startAI } from '../../apps/worker/index.js';
 
@@ -64,14 +65,8 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     }
   }, 15000);
 
-  it('recovers stored work and atomically persists one commentary plus an innings summary', async () => {
-    const ball = {
-      cycle: 1, innings: 1, inningsEnded: true, over: 1, legal: true, runs: 4, batRuns: 4,
-      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
-    };
-    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 1, $1)", [ball]);
-
-    worker = startAI({ pool, redis, env: {
+  function startWorker() {
+    worker ??= startAI({ pool, redis, env: {
       AI_PROVIDER: 'groq',
       AI_API_KEY: 'local-fixture',
       AI_BASE_URL: `http://127.0.0.1:${fixture.address().port}/v1`,
@@ -79,7 +74,17 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
       AI_QUEUE_PREFIX: prefix,
       AI_BATCH_INTERVAL_MS: '1000',
     } });
-    await worker.ready;
+    return worker.ready;
+  }
+
+  it('recovers stored work and atomically persists one commentary plus an innings summary', async () => {
+    const ball = {
+      cycle: 1, innings: 1, inningsEnded: true, over: 1, legal: true, runs: 4, batRuns: 4,
+      extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+    };
+    await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 1, $1)", [ball]);
+
+    await startWorker();
     await vi.waitFor(async () => {
       const { rows } = await pool.query('SELECT commentary, commentary_source FROM balls');
       expect(rows[0]).toMatchObject({ commentary: 'Four runs! Arjun Jadhav to Aarav More — 4 runs.', commentary_source: 'ai' });
@@ -91,4 +96,30 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     expect(rows.map(row => row.event.type)).toEqual(['commentary', 'summary']);
     expect(rows.every(row => row.event.seq === 1)).toBe(true);
   }, 12000);
+
+  it('restores a lost Redis schedule and enriches persisted work without restarting the worker', async () => {
+    await startWorker();
+    const schedule = 'scan-persisted-deliveries';
+    const queue = new Queue('grounded-match-ai', { connection: redis, prefix });
+    try {
+      expect(await queue.getJobScheduler(schedule)).toBeTruthy();
+      await queue.removeGlobalConcurrency();
+      expect(await queue.removeJobScheduler(schedule)).toBe(true);
+      const pending = {
+        cycle: 1, innings: 1, over: 1, legal: true, runs: 2, batRuns: 2,
+        extra: null, wicket: false, striker: 'Aarav More', bowler: 'Arjun Jadhav',
+      };
+      await pool.query("INSERT INTO balls(match_id, seq, data) VALUES ('demo', 2, $1)", [pending]);
+      await vi.waitFor(async () => {
+        const { rows: [ball] } = await pool.query("SELECT commentary_source FROM balls WHERE match_id='demo' AND seq=2");
+        expect(ball.commentary_source).toBe('ai');
+      }, { timeout: 10000 });
+      expect(await queue.getJobScheduler(schedule)).toBeTruthy();
+      expect(await queue.getGlobalConcurrency()).toBe(1);
+      const { rows: [event] } = await pool.query("SELECT COUNT(*)::int AS count FROM outbox WHERE event->>'type'='commentary' AND event->>'seq'='2'");
+      expect(event.count).toBe(1);
+    } finally {
+      await queue.close();
+    }
+  }, 14000);
 });
