@@ -16,15 +16,14 @@ export function useMatch() {
 
   useEffect(() => {
     let disposed = false;
-    let socket;
+    let connection;
     let timer;
-    let feedTimeout;
     let cursor = initial?.match?.lastSeq ?? 0;
     let attempt = 0;
     let hadConnection = false;
-    let sentReplayStart = 0;
-    let highestKnown = cursor;
+    let recapSince = null;
     let started = false;
+    let bootstrapping = false;
     const abort = new AbortController();
 
     function retry() {
@@ -39,23 +38,47 @@ export function useMatch() {
       }, delay + Math.random() * 250);
     }
 
-    function watchFeed() {
-      clearTimeout(feedTimeout);
-      feedTimeout = setTimeout(() => setStatus('stale'), 12_000);
+    function owns(current) {
+      return !disposed && connection === current;
     }
 
-    function accept(data) {
+    function release(current) {
+      connection = undefined;
+      clearTimeout(current.feedTimeout);
+      if (hadConnection) recapSince ??= cursor;
+    }
+
+    function watchFeed(current) {
+      clearTimeout(current.feedTimeout);
+      current.feedTimeout = setTimeout(() => {
+        if (owns(current)) setStatus('stale');
+      }, 12_000);
+    }
+
+    function finishReplay(current) {
+      const to = current.replayHead;
+      if (recapSince === null || to === null || cursor < to) return;
+      if (to > recapSince) setCatchup({ from: recapSince + 1, to, count: to - recapSince });
+      recapSince = null;
+    }
+
+    function accept(current, data) {
       const { type, ...ball } = data;
       if (!Number.isSafeInteger(ball.seq) || ball.seq <= cursor) return;
       if (ball.seq !== cursor + 1) {
         setMetrics(previous => ({ ...previous, gaps: previous.gaps + 1 }));
-        socket?.close(4000, 'Sequence gap');
+        current.socket.close(4000, 'Sequence gap');
         return;
       }
 
+      if (current.replayHead === null) {
+        // An older server can send scores without a replay boundary.
+        current.replayHead = cursor;
+        recapSince = null;
+      }
       cursor = ball.seq;
       setStatus('live');
-      watchFeed();
+      watchFeed(current);
       setMatch(previous => ({
         ...previous,
         id: 'demo',
@@ -67,48 +90,39 @@ export function useMatch() {
       if (Number.isFinite(timestamp)) {
         setMetrics(previous => ({ ...previous, latency: Math.max(0, Date.now() - timestamp) }));
       }
-      if (hadConnection && highestKnown > sentReplayStart && cursor <= highestKnown) {
-        const from = sentReplayStart + 1;
-        const to = highestKnown;
-        if (cursor === to) setCatchup({ from, to, count: to - sentReplayStart });
-      }
+      finishReplay(current);
     }
 
-    async function connect() {
+    function connect() {
       if (disposed || !navigator.onLine) return retry();
-      if (socket && socket.readyState < WebSocket.CLOSING) return;
-      sentReplayStart = cursor;
-      highestKnown = cursor;
-
-      if (hadConnection) {
-        try {
-          const data = await request('/api/matches', { signal: abort.signal });
-          highestKnown = data.matches?.find(item => item.id === 'demo')?.lastSeq ?? cursor;
-        } catch {
-          // The socket can replay directly if the head lookup is unavailable.
-        }
-      }
-      if (disposed || (socket && socket.readyState < WebSocket.CLOSING)) return;
+      if (connection) return;
 
       const url = new URL('/ws', location.href);
       url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.search = new URLSearchParams({ matchId: 'demo', since: String(cursor) }).toString();
-      socket = new WebSocket(url);
+      url.search = new URLSearchParams({ matchId: 'demo', since: String(cursor), replayHead: '1' }).toString();
+      const socket = new WebSocket(url);
+      const current = { socket, replayHead: null, feedTimeout: undefined };
+      connection = current;
       socket.addEventListener('open', () => {
-        if (disposed) return;
+        if (!owns(current)) return;
         attempt = 0;
         setStatus('live');
-        watchFeed();
+        watchFeed(current);
         if (hadConnection) setMetrics(previous => ({ ...previous, reconnects: previous.reconnects + 1 }));
         hadConnection = true;
         setLastEvent({ type: 'connected' });
       });
       socket.addEventListener('message', ({ data }) => {
-        if (disposed) return;
+        if (!owns(current)) return;
         try {
           const event = JSON.parse(data);
-          if (event.type === 'ball') {
-            accept(event);
+          if (event.type === 'replay-head') {
+            if (current.replayHead === null && Number.isSafeInteger(event.seq) && event.seq >= 0) {
+              current.replayHead = event.seq;
+              finishReplay(current);
+            }
+          } else if (event.type === 'ball') {
+            accept(current, event);
           } else if (event.type === 'commentary') {
             setBalls(previous => previous.map(ball => ball.seq === event.seq
               ? { ...ball, commentary: event.commentary, commentarySource: event.commentarySource }
@@ -123,20 +137,25 @@ export function useMatch() {
         }
       });
       socket.addEventListener('close', () => {
-        clearTimeout(feedTimeout);
+        if (!owns(current)) return;
+        release(current);
         retry();
       });
-      socket.addEventListener('error', () => socket?.close());
+      socket.addEventListener('error', () => {
+        if (owns(current)) socket.close();
+      });
     }
 
     async function bootstrap() {
       if (disposed || !navigator.onLine) return retry();
+      if (bootstrapping || started) return;
+      bootstrapping = true;
       try {
         const data = await request('/api/matches', { signal: abort.signal });
         const head = data.matches?.find(item => item.id === 'demo');
         if (!head) throw new Error('The demo match is unavailable.');
         const history = await request(matchPath + '/balls?since=' + Math.max(0, head.lastSeq - 36), { signal: abort.signal });
-        if (disposed) return;
+        if (disposed || !navigator.onLine) return retry();
         const recent = history.balls ?? [];
         const latest = recent.at(-1);
         cursor = latest?.seq ?? head.lastSeq;
@@ -149,6 +168,8 @@ export function useMatch() {
         connect();
       } catch {
         retry();
+      } finally {
+        bootstrapping = false;
       }
     }
 
@@ -160,9 +181,14 @@ export function useMatch() {
     }
 
     function offline() {
-      clearTimeout(feedTimeout);
+      clearTimeout(timer);
+      timer = undefined;
       setStatus('offline');
-      socket?.close();
+      const current = connection;
+      if (current) {
+        release(current);
+        current.socket.close();
+      }
     }
 
     window.addEventListener('online', online);
@@ -173,8 +199,11 @@ export function useMatch() {
       disposed = true;
       abort.abort();
       clearTimeout(timer);
-      clearTimeout(feedTimeout);
-      socket?.close();
+      const current = connection;
+      if (current) {
+        release(current);
+        current.socket.close();
+      }
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
     };

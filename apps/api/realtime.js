@@ -40,6 +40,12 @@ export function attachRealtime(server, { pool, redis, origin }) {
     try {
       while (viewer.dirty && viewer.socket.readyState === WebSocket.OPEN) {
         viewer.dirty = false
+        if (viewer.replayHeadPending) {
+          const result = await pool.query('SELECT last_seq FROM matches WHERE id=$1', [viewer.matchId])
+          const seq = Number(result.rows[0]?.last_seq ?? 0)
+          if (!send(viewer.socket, { type: 'replay-head', seq })) return
+          viewer.replayHeadPending = false
+        }
         const balls = await readBalls(pool, viewer.matchId, viewer.cursor)
         for (const ball of balls) {
           if (ball.seq !== viewer.cursor + 1 || !send(viewer.socket, { ...ball, type: 'ball' })) {
@@ -77,7 +83,10 @@ export function attachRealtime(server, { pool, redis, origin }) {
       return
     }
     wss.handleUpgrade(request, socket, head, ws => {
-      const viewer = { socket: ws, matchId, cursor: Number(since), alive: true }
+      const viewer = {
+        socket: ws, matchId, cursor: Number(since), alive: true,
+        replayHeadPending: url.searchParams.get('replayHead') === '1',
+      }
       viewers.add(viewer)
       ws.on('pong', () => { viewer.alive = true })
       ws.on('error', () => ws.terminate())
@@ -92,7 +101,9 @@ export function attachRealtime(server, { pool, redis, origin }) {
     try {
       const result = await pool.query("SELECT last_seq FROM matches WHERE id='demo'")
       const known = Number(result.rows[0]?.last_seq ?? 0)
-      for (const viewer of viewers) if (viewer.cursor < known) drain(viewer)
+      for (const viewer of viewers) {
+        if (viewer.replayHeadPending || viewer.cursor < known) drain(viewer)
+      }
     } catch {
       // The next poll resumes when PostgreSQL is available.
     } finally {
