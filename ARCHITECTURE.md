@@ -25,3 +25,5 @@ Long HTTP replays stream bounded PostgreSQL pages through a captured head sequen
 ## Audit boundaries
 
 Match-row locking serializes competing simulator writers. The outbox treats Redis publication as an attempt and a publisher can succeed with no listening replicas. PostgreSQL replay reconciles ball delivery; chat, leaderboard and enrichment recovery across lost pub/sub notifications needs direct tests. The scheduler lives in Redis while pending delivery records live in PostgreSQL. Rebuilding the scheduler after total Redis data loss is an open corrective milestone. [Review findings](docs/REVIEW_LOG.md)
+
+Optional AI and push wiring validate configuration without stopping core API and simulator startup. Invalid AI settings leave deterministic Ask available and preserve the fail-closed moderation policy. The API advertises wicket notification support only when the worker can use the validated VAPID credentials. This check establishes configuration validity; device delivery remains best-effort.

@@ -30,3 +30,7 @@ The Git history scan found no tracked .env files or matches for the current loca
 ## Independent audit
 
 Baseline `8648126`. Independent QA reran the four unit files and all 15 tests passed. The orchestrator reran the socket-free cricket and grounding subset (13 passed). Independent architecture review checked a separate 40,000-delivery seeded scoring run. The fresh disposable integration rerun was blocked by automatic approval's usage limit. Results from earlier integration, load and packaged browser runs remain historical evidence. [Audit evidence and regressions](ENGINEERING_AUDIT.md)
+
+## Optional integration startup correction
+
+Independent QA observed five failing scenarios on baseline, four in the initial matrix and one in the separate malformed-contact rerun, while the valid control passed. After the correction, six integration cases and fifteen existing unit tests passed across five files in 39.10 seconds. Actual API/worker processes, PostgreSQL, Redis, and WebSockets were used. Provider output came from a local HTTP fixture. Push only exercised configuration and API availability. [Review log](REVIEW_LOG.md)

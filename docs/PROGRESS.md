@@ -7,3 +7,5 @@ The [match-centre pull request](https://github.com/Atharva2710/krikbuzz-live/pul
 The local Compose app runs at http://127.0.0.1:8080. It has PostgreSQL, Redis, two API instances, a worker and Nginx. Live hosted deployment is waiting for an authorized zero-cost host and a legitimate AI provider key. With access, verify remaining credit and quota, provision using DEPLOYMENT.md, run public smoke/contract/browser/load checks, and update SUBMISSION.md. The project owner submits the form.
 
 The engineering audit baseline is `8648126`. See [the audit](ENGINEERING_AUDIT.md) for the ranked correction milestones and [the review log](REVIEW_LOG.md) for findings and test provenance. The first correction protects startup from optional integration misconfiguration.
+
+The startup isolation correction is independently verified locally. It preserves ordered score delivery through malformed optional AI and push configuration and retains valid fixture behavior. See the correction history and test scope in REVIEW_LOG.md. Browser reconnect ownership and recap verification are next in the audit priority list.
