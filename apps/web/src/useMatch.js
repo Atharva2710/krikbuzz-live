@@ -23,8 +23,7 @@ export function useMatch() {
     let hadConnection = false;
     let recapSince = null;
     let started = false;
-    let bootstrapping = false;
-    const abort = new AbortController();
+    let bootstrapRequest;
 
     function retry() {
       if (disposed) return;
@@ -146,16 +145,25 @@ export function useMatch() {
       });
     }
 
+    function cancelBootstrap() {
+      const pending = bootstrapRequest;
+      bootstrapRequest = undefined;
+      pending?.abort();
+    }
+
     async function bootstrap() {
       if (disposed || !navigator.onLine) return retry();
-      if (bootstrapping || started) return;
-      bootstrapping = true;
+      if (bootstrapRequest || started) return;
+      const controller = new AbortController();
+      bootstrapRequest = controller;
       try {
-        const data = await request('/api/matches', { signal: abort.signal });
+        const data = await request('/api/matches', { signal: controller.signal });
+        if (bootstrapRequest !== controller) return;
         const head = data.matches?.find(item => item.id === 'demo');
         if (!head) throw new Error('The demo match is unavailable.');
-        const history = await request(matchPath + '/balls?since=' + Math.max(0, head.lastSeq - 36), { signal: abort.signal });
-        if (disposed || !navigator.onLine) return retry();
+        const history = await request(matchPath + '/balls?since=' + Math.max(0, head.lastSeq - 36), { signal: controller.signal });
+        if (bootstrapRequest !== controller) return;
+        if (!navigator.onLine) return retry();
         const recent = history.balls ?? [];
         const latest = recent.at(-1);
         cursor = latest?.seq ?? head.lastSeq;
@@ -167,9 +175,9 @@ export function useMatch() {
         started = true;
         connect();
       } catch {
-        retry();
+        if (bootstrapRequest === controller) retry();
       } finally {
-        bootstrapping = false;
+        if (bootstrapRequest === controller) bootstrapRequest = undefined;
       }
     }
 
@@ -181,6 +189,7 @@ export function useMatch() {
     }
 
     function offline() {
+      cancelBootstrap();
       clearTimeout(timer);
       timer = undefined;
       setStatus('offline');
@@ -197,7 +206,7 @@ export function useMatch() {
 
     return () => {
       disposed = true;
-      abort.abort();
+      cancelBootstrap();
       clearTimeout(timer);
       const current = connection;
       if (current) {
