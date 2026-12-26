@@ -1,6 +1,8 @@
 x-app-release: &app-release
   platform: linux/amd64
   image: krikbuzz-app:${RELEASE_SHA:?Set RELEASE_SHA to the packaged commit}-amd64
+  environment:
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the authorized HTTPS origin}
   logging: &release-logs
     driver: local
     options:
