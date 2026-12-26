@@ -2,7 +2,8 @@
 
 ```mermaid
 flowchart LR
-  Browser <-->|HTTPS and WSS| Edge[Nginx]
+  Browser <-->|HTTPS and WSS| TLS[Caddy]
+  TLS --> Edge[Nginx]
   Edge --> API1[API 1]
   Edge --> API2[API 2]
   API1 --> PG[(PostgreSQL)]
@@ -24,10 +25,16 @@ Long HTTP replays stream bounded PostgreSQL pages through a captured head sequen
 
 ## Audit boundaries
 
-Match-row locking serializes competing simulator writers. The outbox treats Redis publication as an attempt and a publisher can succeed with no listening replicas. PostgreSQL replay reconciles ball delivery; chat, leaderboard and enrichment recovery across lost pub/sub notifications needs direct tests. The scheduler lives in Redis while pending delivery records live in PostgreSQL. Rebuilding the scheduler after total Redis data loss is an open corrective milestone. [Review findings](docs/REVIEW_LOG.md)
+Match-row locking serializes competing simulator writers. The outbox treats Redis publication as an attempt and a publisher can succeed with no listening replicas. PostgreSQL replay reconciles ball delivery; chat, leaderboard and enrichment recovery across lost pub/sub notifications needs direct tests. The scheduler lives in Redis while pending delivery records live in PostgreSQL. The worker reconciles missing BullMQ scheduler metadata so persisted pending work survives a Redis restart. [Review findings](docs/REVIEW_LOG.md)
 
 Optional AI and push wiring validate configuration without stopping core API and simulator startup. Invalid AI settings leave deterministic Ask available and preserve the fail-closed moderation policy. The API advertises wicket notification support only when the worker can use the validated VAPID credentials. This check establishes configuration validity; device delivery remains best-effort.
 
 A browser can opt into a PostgreSQL replay watermark with `replayHead=1`. Its socket receives the watermark before ball frames. The browser applies contiguous sequences and finishes its missed-delivery recap when it reaches that boundary. A connection owns its own handlers and timers. Bootstrap cancellation prevents earlier responses from replacing a newer attempt. Older clients keep the existing ball stream, and a newer client can still accept balls from an older API during rollout.
 
 The AI worker reconciles its Redis schedule every five seconds. It leaves a healthy schedule alone and recreates missing metadata with the same BullMQ scheduler ID. PostgreSQL remains the source of pending enrichment. The process prevents concurrent local checks and cancels future checks on shutdown.
+
+## AWS release topology
+
+The Mumbai release runs two API replicas, PostgreSQL, Redis, the simulator/dispatcher/AI worker, and Nginx on a single EC2 t3.small with encrypted gp3. Both API replicas share the same state and Redis channel. The deployment published only the SSH-restricted operator path before DNS cutover. Caddy is configured to publish 80/443 once the hostname resolves to this host. PostgreSQL, Redis, and the direct API ports have no host mappings. The web diagnostic port binds to loopback.
+
+A daily systemd timer creates bounded on-host logical PostgreSQL backups. Another timer checks committed score freshness, Redis, outbox backlog and disk pressure. The two replicas cover process failure. Single-host loss and loss of its encrypted disk remain shared failure modes. [Deployment and restore evidence](docs/TEST_REPORT.md)

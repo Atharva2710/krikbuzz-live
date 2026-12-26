@@ -72,3 +72,19 @@ The packaged baseline showed a 41-delivery recap after a reload even though the 
 Built the tracked source at `505155c` into Linux/amd64 app and web images. The release overlay validated private data-service ports, expected image tags, bounded logs, and Caddy's hostname-only environment. The initial build from a privately extracted archive made package files unreadable to the image's non-root user. Rebuilding with tracked permissions preserved fixed migration startup.
 
 The isolated Compose stack used the prebuilt images, completed migrations and served HTTPS with a local CA. Fifty WebSocket clients connected to one proxied WSS origin and received all 150 expected frames from three committed deliveries. There were zero missing, duplicate or out-of-order frames and zero socket errors. Latencies were 126 ms p50, 134 ms p95, 138 ms p99 and 139 ms maximum. These measurements are from a local rehearsal, with a local CA. Public TLS, AWS deployment and the deployed load run remain pending. [AWS deployment packet](AWS_DEPLOYMENT.md)
+
+## AWS production deployment before public cutover
+
+The release bundle from `505155c` is running on an Ubuntu 24.04 `t3.small` in Mumbai. AWS confirmed the launched root volume is encrypted 40 GiB gp3 and IMDSv2 is required. Artifact checksums passed on-host. Migrations exited successfully, the loopback reverse proxy returned healthy, and PostgreSQL, Redis, two APIs and the combined simulator/dispatcher/AI worker were running.
+
+The private 50-client hosted test split 25/25 between the EC2 API replicas through SSH tunnels for 30 seconds. All 550 expected frames arrived from 11 committed deliveries. There were no missing or duplicate frames, ordering or socket errors, incomplete clients, or samples over one second. Replica 1 measured p50/p95/p99/max 232/378/432/433 ms; replica 2 measured 232/360/433/433 ms. Public HTTPS and WSS measurements remain pending.
+
+An initial stopped-primary probe exposed a WebSocket opening-handshake timeout while HTTP health still passed. A scoped Nginx connect deadline and peer retry fixed the stopped-replica case. The EC2 retest replayed deliveries 4290 and 4291 over the surviving replica with no duplicates in 3.7 seconds, and the stopped replica was restarted.
+
+The hosted HTTP/WebSocket contract suite passed 9 cases via the private proxy and peer replica. Three cases requiring a temporary admin or a different provider fixture were skipped.
+
+Production Sarvam accepted the allowed chat message (201), rejected an abusive message (422), returned an AI Ask response with delivery evidence, and enriched a persisted delivery after a demand request (202). The innings summary returned three AI highlights. Speech synthesis returned an audio clip. Live physical-microphone and wicket-push receipt remain unverified.
+
+The daily backup timer ran and produced a PostgreSQL dump. An on-host restore into a separate database matched the snapshot's watermark 2 and contained both delivery rows. Off-host transfer remains pending explicit approval of the destination and payload. The five-minute health timer recorded a two-second delivery age, zero pending outbox events, and 11% disk usage. These are point-in-time measurements.
+
+The manual DuckDNS A-record change is pending. Public certificate issuance, the canonical 50-client WSS run and unauthenticated browser access remain open.

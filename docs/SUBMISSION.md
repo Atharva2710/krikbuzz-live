@@ -16,6 +16,7 @@ PostgreSQL preserves the score, receipts and replay across match cycles, while b
 - [x] Capped live Sarvam benchmarks for commentary, Ask, moderation, innings highlights and speech.
 - [ ] Approve the production commentary mode and recheck January provider pricing and quota.
 - [ ] Live wicket push and supported-browser voice verified.
-- [ ] Fifty simultaneous WebSocket clients measured across two deployed API instances.
+- [x] Fifty simultaneous WebSocket clients measured across both EC2 API instances through SSH tunnels.
+- [ ] Fifty simultaneous public WSS clients measured through the canonical hostname.
 - [ ] Production deployment cost, retention and expiration verified.
 - [ ] Submit the form after the owner reviews the links.

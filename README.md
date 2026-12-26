@@ -2,6 +2,10 @@
 
 Follow a continuous cricket exhibition with a live scorecard, ordered commentary and an over-by-over prediction game. Ask questions grounded in the score, compare the fan leaderboard, and revisit the score at any delivery.
 
+## Deployment
+
+The release is running on EC2 in Mumbai. The canonical hostname is `krikbuzz-live1.duckdns.org`. Public access requires the manual DNS cutover and subsequent Caddy certificate verification. See the [AWS runbook](docs/AWS_DEPLOYMENT.md) and [deployment evidence](docs/TEST_REPORT.md).
+
 ## Run locally
 
 Use Node 24 or newer and Docker Compose v2. Copy .env.example to .env and fill JWT_SECRET using a value from `openssl rand -hex 32`. The example passwords are for loopback development.
