@@ -70,3 +70,21 @@ test('scores every prediction bucket against each actual over bucket', () => {
   expect(['0-5', '6-10', '11+'].map(guess => [5, 10, 11].map(runs => predictionPoints(guess, runs))))
     .toEqual([[10, 3, 0], [3, 10, 3], [0, 3, 10]])
 })
+
+test('tracks wicket and partnership baselines through extras, strike rotation and over changes', () => {
+  const single = applyDelivery(initialState(), { batRuns: 1 })
+  const wide = applyDelivery(single.state, { extra: 'wide', extraRuns: 1 })
+  const wicket = applyDelivery(wide.state, { wicket: true })
+  expect([single.ballInOver, wide.ballInOver, wicket.ballInOver]).toEqual([1, 2, 2])
+  expect(wicket.striker).toBe(wide.striker)
+  expect(wicket.state.scorecards[0].lastWicket).toEqual({
+    name: wicket.striker, runs: 2, wickets: 1, legal: 2,
+  })
+  let state = applyDelivery(wicket.state, { batRuns: 4 }).state
+  for (let i = 0; i < 3; i++) state = applyDelivery(state, { batRuns: 0 }).state
+  const next = applyDelivery(state, { extra: 'leg-bye', extraRuns: 1 })
+  const card = next.state.scorecards[0]
+  expect(next).toMatchObject({ over: 2, ballInOver: 1, firstInOver: true, legal: true })
+  expect([card.runs - card.lastWicket.runs, card.legal - card.lastWicket.legal]).toEqual([5, 5])
+  expect(card.bowling.map(({ legal, runs, wickets }) => [legal, runs, wickets])).toEqual([[6, 6, 1], [1, 0, 0]])
+})

@@ -28,7 +28,7 @@ function batterCard(name) {
 function emptyCard(players) {
   return {
     runs: 0, wickets: 0, legal: 0, extras: 0, overs: '0.0', runRate: 0, overRuns: 0,
-    strikerIndex: 0, nonStrikerIndex: 1, batters: players.slice(0, 2).map(batterCard), bowling: [],
+    strikerIndex: 0, nonStrikerIndex: 1, batters: players.slice(0, 2).map(batterCard), bowling: [], lastWicket: null,
   }
 }
 
@@ -78,6 +78,7 @@ export function applyDelivery(previous, outcome) {
   bowlerCard.runs += extra === 'bye' || extra === 'leg-bye' ? 0 : runs
   if (wicket) {
     score.wickets++
+    score.lastWicket = { name: striker, runs: score.runs, wickets: score.wickets, legal: score.legal };
     batter.out = true
     bowlerCard.wickets++
     score.strikerIndex = score.wickets + 1
@@ -115,7 +116,7 @@ export function applyDelivery(previous, outcome) {
   const label = wicket ? 'W' : extra === 'wide' ? 'Wd' : extra === 'no-ball' ? 'Nb'
     : extra === 'bye' ? 'B' : extra === 'leg-bye' ? 'Lb' : String(runs)
   return {
-    cycle, innings, over, legal, runs, batRuns, extra, extraRuns, wicket, striker, nonStriker, bowler,
+    cycle, innings, over, legal, ballInOver: legal ? (score.legal - 1) % 6 + 1 : score.legal % 6 + 1, runs, batRuns, extra, extraRuns, wicket, striker, nonStriker, bowler,
     label, state, firstInOver, overEnded, inningsEnded, settledRuns,
   }
 }

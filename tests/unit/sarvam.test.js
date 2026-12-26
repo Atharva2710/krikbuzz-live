@@ -42,7 +42,7 @@ it('reuses cached clips and avoids calls when the shared voice budget is exhaust
   const [cacheKey] = redis.set.mock.calls[0];
   redis.get.mockImplementation(async key => key === cacheKey ? audio : null);
   expect(await voice.speak('Four runs.')).toBe(audio);
-  expect(await voice.speak('A wicket.')).toBeNull();
+  await expect(voice.speak('A wicket.')).rejects.toThrow('daily delivery audio limit');
   expect(request).toHaveBeenCalledTimes(1);
   expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ text: 'Four runs.', model: 'bulbul:v3', output_audio_codec: 'mp3' });
 });
