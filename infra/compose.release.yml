@@ -1,0 +1,33 @@
+x-app-release: &app-release
+  platform: linux/amd64
+  image: krikbuzz-app:${RELEASE_SHA:?Set RELEASE_SHA to the packaged commit}-amd64
+  logging: &release-logs
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  migrate:
+    <<: *app-release
+  api1:
+    <<: *app-release
+  api2:
+    <<: *app-release
+  worker:
+    <<: *app-release
+  web:
+    platform: linux/amd64
+    image: krikbuzz-web:${RELEASE_SHA:?Set RELEASE_SHA to the packaged commit}-amd64
+    logging: *release-logs
+  postgres:
+    ports: !reset []
+    logging: *release-logs
+  redis:
+    ports: !reset []
+    logging: *release-logs
+  tls:
+    env_file: !reset []
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set the authorized public hostname}
+    logging: *release-logs
