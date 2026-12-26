@@ -125,3 +125,5 @@ Twenty-three targeted unit tests passed, including strike changes, legal and ill
 The revised UI produced no horizontal overflow in desktop, tablet and Pixel 7 browser profiles. Playback of a previously generated Sarvam MP3 fixture advanced the media element in all three profiles. The test selected a delivery other than the latest. This verifies browser playback and per-delivery selection with a fixture response. Candidate key verification, new live provider metering, public continuous commentary coverage and the follow-up 50-client test remain pending.
 
 Screenshots pair the existing public deployment with the isolated release candidate. [Desktop before](evidence/final-release/before-desktop.jpg) · [Desktop after](evidence/final-release/after-desktop.jpg) · [Mobile before](evidence/final-release/before-mobile.jpg) · [Mobile after](evidence/final-release/after-mobile.jpg) · [Tablet after](evidence/final-release/after-tablet.jpg)
+
+Two additional browser regressions passed after disconnect. The browser requested commentary refresh, updated an already rendered delivery with the fixture AI line, and did not replay that ball or move its score cursor.

@@ -112,6 +112,40 @@ test('replays the saved gap and shows its exact recap without an HTTP head looku
   expect(streams).toHaveLength(2)
 })
 
+test('recovers commentary for an already cached delivery without replaying the ball', async ({ page, context }) => {
+  let cachedSeq;
+  let deliveredSync = false;
+  await page.routeWebSocket(/\/ws\?/, route => {
+    const upstream = route.connectToServer();
+    upstream.onMessage(message => {
+      const event = JSON.parse(String(message));
+      if (typeof cachedSeq === 'number' && event.type === 'commentary-sync') {
+        const url = new URL(route.url());
+        expect(url.searchParams.get('commentarySync')).toBe('1');
+        expect(Number(url.searchParams.get('since'))).toBeGreaterThanOrEqual(cachedSeq);
+        route.send(JSON.stringify({
+          ...event,
+          updates: [...event.updates, { seq: cachedSeq, commentary: 'Recovered Sarvam fixture commentary.', commentarySource: 'ai' }],
+        }));
+        deliveredSync = true;
+      } else route.send(message);
+    });
+    route.onMessage(message => upstream.send(message));
+  });
+  const streams = observeMatchSockets(page);
+  await page.goto('/');
+  await expect.poll(() => ballSequences(streams[0] ?? { frames: [] }).length).toBeGreaterThan(0);
+  await context.setOffline(true);
+  await expect.poll(() => streams[0].socket.isClosed()).toBe(true);
+  cachedSeq = ballSequences(streams[0]).at(-1);
+
+  await context.setOffline(false);
+  const line = page.getByRole('listitem').filter({ hasText: 'Recovered Sarvam fixture commentary.' });
+  await expect(line).toContainText('AI commentary');
+  expect(deliveredSync).toBe(true);
+  expect(ballSequences(streams[1])).not.toContain(cachedSeq);
+});
+
 test('keeps replay-head frames opt-in for existing WebSocket clients', async ({ baseURL, request }) => {
   await expect.poll(() => persistedHead(request)).toBeGreaterThan(0)
   const head = await persistedHead(request)
