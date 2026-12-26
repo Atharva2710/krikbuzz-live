@@ -105,7 +105,7 @@ export function useMatch() {
 
       const url = new URL('/ws', location.href);
       url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.search = new URLSearchParams({ matchId: 'demo', since: String(cursor), replayHead: '1' }).toString();
+      url.search = new URLSearchParams({ matchId: 'demo', since: String(cursor), replayHead: '1', commentarySync: '1' }).toString();
       const socket = new WebSocket(url);
       const current = { socket, replayHead: null, feedTimeout: undefined };
       connection = current;
@@ -129,10 +129,15 @@ export function useMatch() {
             }
           } else if (event.type === 'ball') {
             accept(current, event);
-          } else if (event.type === 'commentary') {
-            setBalls(previous => previous.map(ball => ball.seq === event.seq
-              ? { ...ball, commentary: event.commentary, commentarySource: event.commentarySource }
-              : ball));
+          } else if (event.type === 'commentary' || event.type === 'commentary-sync') {
+            const updates = new Map((event.updates ?? [event]).map(item => [item.seq, item]));
+            setBalls(previous => previous.map(ball => {
+              const update = updates.get(ball.seq);
+              if (!update || (ball.commentarySource === 'ai' && !update.commentary)) return ball;
+              return update.commentary
+                ? { ...ball, commentary: update.commentary, commentarySource: update.commentarySource }
+                : { ...ball, commentaryFailed: update.commentaryFailed };
+            }));
           } else if (event.type === 'summary') {
             setSummary(event);
           } else {

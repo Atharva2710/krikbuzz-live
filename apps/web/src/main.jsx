@@ -1,3 +1,4 @@
+import { LivePlayers } from './LivePlayers.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowRight, Bell, ChevronRight, Clock3, Download, History, ListOrdered, LogIn, LogOut, MessageCircle, Radio, Sparkles, Trophy, WifiOff, X } from 'lucide-react';
@@ -93,9 +94,10 @@ function App() {
     }
   }, []);
 
-  function returnToLive() {
+  function returnToLive(event) {
     snapshotRequest.current?.abort();
     setFrozen(null);
+    mainContent.current?.classList.toggle('pointer-return', event?.detail > 0);
     mainContent.current?.focus();
   }
 
@@ -247,7 +249,7 @@ function App() {
   const state = match?.state;
   const shownMatch = frozen ? { state: frozen.state, lastSeq: frozen.seq } : match;
   const connectionLabel = { connecting: 'Connecting', live: 'Connected', reconnecting: 'Reconnecting', stale: 'Feed delayed', offline: 'Offline' }[status];
-  const predictionProps = { auth, onAuth: () => setAuthOpen(true), state, receipts, refreshReceipts };
+  const predictionProps = { auth, onAuth: () => setAuthOpen(true), state, receipts, refreshReceipts, replay: Boolean(frozen) };
 
   return <>
     <a className="skip-link" href="#main-content">Skip to match content</a>
@@ -264,13 +266,14 @@ function App() {
           : <button className="secondary-button sign-in-button" type="button" onClick={() => setAuthOpen(true)}><LogIn size={16} /><span>Sign in</span></button>}
       </div>
     </div></header>
-    <main className="frame main-content" id="main-content" tabIndex="-1" ref={mainContent}>
+    <main className="frame main-content" id="main-content" tabIndex="-1" ref={mainContent} onBlur={event => event.currentTarget.classList.remove('pointer-return')}>
       <div className="breadcrumbs"><span>Cricket</span><ChevronRight size={13} /><strong>Match centre</strong></div>
       {status === 'offline' && <div className="app-alert" role="status"><WifiOff size={18} /><span>{match ? 'Offline · showing your saved scorecard.' : 'Offline · no scorecard has been saved on this device.'}</span></div>}
       {status === 'stale' && <div className="app-alert" role="status"><Radio size={18} /><span>The live feed is delayed. Your scorecard will update when deliveries resume.</span></div>}
       {status === 'reconnecting' && <div className="app-alert" role="status"><Radio size={18} /><span>Reconnecting to the live match. Missed deliveries will replay in order.</span></div>}
       {frozen && <div className="app-alert" role="status" tabIndex={-1} ref={snapshotNotice}><Clock3 size={18} /><span>Viewing delivery #{frozen.seq}.</span><button className="text-button" type="button" onClick={returnToLive}>Return to live <ArrowRight size={15} /></button></div>}
       <MatchHero match={shownMatch} status={status} frozen={frozen} onNotify={toggleNotifications} />
+      {tab === 'live' && <LivePlayers state={shownMatch?.state} />}
       {(notifyStatus || notifyBusy) && <div className="app-alert" role="status"><Bell size={16} /><span>{notifyBusy ? 'Updating wicket notifications…' : notifyStatus}</span><button className="icon-button dismissed-alert" type="button" aria-label="Dismiss notification status" onClick={() => setNotifyStatus('')}><X size={16} /></button></div>}
       {catchup && <div className="app-alert catchup" role="status"><Sparkles size={18} /><div><strong>Match catch-up</strong><p>{catchup.count} missed {catchup.count === 1 ? 'delivery' : 'deliveries'} replayed, #{catchup.from}–#{catchup.to}. {catchupResult?.answer}</p></div><button className="icon-button dismissed-alert" type="button" aria-label="Dismiss catch-up" onClick={() => setCatchup(null)}><X size={16} /></button></div>}
       <nav className="match-nav" aria-label="Match centre sections">

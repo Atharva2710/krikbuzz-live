@@ -14,7 +14,7 @@ PostgreSQL preserves the score, receipts and replay across match cycles, while b
 - [x] [Public HTTPS URL](https://krikbuzz-live1.duckdns.org/) opened in fresh signed-out desktop and mobile-emulated browser contexts.
 - [x] Public API contracts and reconnect/replay verified, including temporary admin simulation.
 - [x] Capped live Sarvam benchmarks for commentary, Ask, moderation, innings highlights and speech.
-- [ ] Approve the production commentary mode and recheck January provider pricing and quota.
+- [ ] Verify candidate Sarvam credentials and available credits, set the approved spending cap, and measure continuous-mode public coverage and load after cutover. Confirm January pricing.
 - [ ] Actual wicket push receipt and physical-microphone test. Public Sarvam synthesis and fixture transcription passed.
 - [x] Fifty simultaneous WebSocket clients measured across both EC2 API instances through SSH tunnels.
 - [x] Fifty simultaneous public WSS clients measured through the canonical hostname, with both replicas observed.

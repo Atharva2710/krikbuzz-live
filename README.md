@@ -4,7 +4,7 @@ Follow a continuous cricket exhibition with a live scorecard, ordered commentary
 
 ## Deployment
 
-The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. See the [AWS runbook](docs/AWS_DEPLOYMENT.md) and [deployment evidence](docs/TEST_REPORT.md).
+The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. See the [AWS runbook](docs/AWS_DEPLOYMENT.md), [deployment evidence](docs/TEST_REPORT.md) and [Sarvam cutover procedure](docs/SARVAM_AI.md#final-release-cutover).
 
 ## Run locally
 

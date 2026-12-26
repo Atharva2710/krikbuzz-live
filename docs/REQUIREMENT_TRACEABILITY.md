@@ -91,3 +91,5 @@ Deployment used the release bundle from `505155c` and the later Nginx failover f
 | D4 | The public prediction contract verified locking and settlement. Full receipt rendering was outside the selected public browser checks. |
 | D5 | The on-host health probe confirmed fresh score data and zero outbox backlog. Browser dashboard degradation coverage remains open. |
 | D6 | Public 50-client load, stopped-replica failover and controlled EC2 reboot recovery passed. |
+
+The [final release candidate report](TEST_REPORT.md#final-ai-and-match-centre-release) adds fixture-backed continuous M6 coverage, player and chase presentation for M7, and B3 delivery playback, shared caching and deduplication. Public production verification of the revised build remains a separate gate.

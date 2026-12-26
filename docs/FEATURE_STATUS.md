@@ -18,3 +18,8 @@ This table records the pre-deployment baseline. See the [current production stat
 Local integration evidence uses project-owned containers and fixtures. The source repository is private by owner instruction. [Sarvam smoke evidence](SARVAM_AI.md) records the authorized provider calls. Public verification followed this baseline.
 
 See [the audit traceability matrix](REQUIREMENT_TRACEABILITY.md) for individual status, code and test references, and the boundary between verified runtime behavior and fixture coverage. The [public test report](TEST_REPORT.md#public-production-verification) records the deployed results.
+
+
+## Final release candidate
+
+Continuous Sarvam cutoff, reconnect commentary sync, bounded estimated AI spending, per-delivery voice and redesigned live cricket panels are in the release candidate. Consult the [final release verification](TEST_REPORT.md#final-ai-and-match-centre-release) for production status.

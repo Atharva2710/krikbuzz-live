@@ -113,3 +113,15 @@ After reboot, root disk usage was 3.9 GiB of 38 GiB (11%), and Ubuntu reported 1
 The AWS API reported an active Free Plan and $100 displayed credits after launch. Charges may post later. The budget estimate through January 31 remains $32.63 baseline or $38.09 with 50 GB of billable egress, below the $70 ceiling under the documented assumptions. [AWS estimate and assumptions](AWS_DEPLOYMENT.md)
 
 Manual acceptance remains for actual wicket push receipt, physical microphone and playback, evaluator access to the private repository, and approval of any off-host backup transfer. Keep Sarvam in demand mode.
+
+## Final AI and match centre release
+
+Read-only production inspection confirmed demand acknowledgements followed by batches processing older rows first. The 19:25 UTC request was followed by three 40-delivery batches over roughly two minutes. Production had reached its configured two daily voice syntheses. A contemporaneous sequence of 503 voice responses had no evidence of a provider outage. The previous client only offered audio for the newest delivery and did not refresh corrected commentary on already cached deliveries after reconnect.
+
+The local worker integration run passed 11 cases. A full two-innings simulated match enriched all 60 post-cutover deliveries without a demand key and left the pre-cutover delivery unchanged. Tests also covered three distinct highlights per innings, shared spending reservations, budget reconciliation, and simultaneous audio requests across two service objects sharing Redis. The audio test returned one provider fixture response to both callers and served the next playback from cache. This is fixture evidence.
+
+Twenty-three targeted unit tests passed, including strike changes, legal and illegal extras, bowler figures, last-wicket score, partnership boundaries, moderation and voice. Ten impacted browser cases passed across desktop and mobile, covering live navigation, snapshot evidence, reconnect recap, offline restoration and delivery audio controls. The two initial accessibility failures identified a scrollable commentary list that needed keyboard focus. The focused rerun passed on desktop and mobile after correction.
+
+The revised UI produced no horizontal overflow in desktop, tablet and Pixel 7 browser profiles. Playback of a previously generated Sarvam MP3 fixture advanced the media element in all three profiles. The test selected a delivery other than the latest. This verifies browser playback and per-delivery selection with a fixture response. Candidate key verification, new live provider metering, public continuous commentary coverage and the follow-up 50-client test remain pending.
+
+Screenshots pair the existing public deployment with the isolated release candidate. [Desktop before](evidence/final-release/before-desktop.jpg) · [Desktop after](evidence/final-release/after-desktop.jpg) · [Mobile before](evidence/final-release/before-mobile.jpg) · [Mobile after](evidence/final-release/after-mobile.jpg) · [Tablet after](evidence/final-release/after-tablet.jpg)

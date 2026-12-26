@@ -66,7 +66,10 @@ export function ballMark(ball) {
 export function ballColor(ball) {
   const mark = ballMark(ball);
   if (mark === 'W') return 'wicket';
-  if (mark === '4' || mark === '6') return 'boundary';
+  if (mark === '4') return 'boundary';
+  if (mark === '6') return 'maximum';
+  if (mark === 'Wd') return 'wide';
+  if (mark === 'Nb') return 'no-ball';
   if (ball.extra) return 'extra';
-  return 'regular';
+  return mark === '0' ? 'dot' : 'regular';
 }
