@@ -35,6 +35,6 @@ The AI worker reconciles its Redis schedule every five seconds. It leaves a heal
 
 ## AWS release topology
 
-The Mumbai release runs two API replicas, PostgreSQL, Redis, the simulator/dispatcher/AI worker, and Nginx on a single EC2 t3.small with encrypted gp3. Both API replicas share the same state and Redis channel. The deployment published only the SSH-restricted operator path before DNS cutover. Caddy is configured to publish 80/443 once the hostname resolves to this host. PostgreSQL, Redis, and the direct API ports have no host mappings. The web diagnostic port binds to loopback.
+The Mumbai release runs two API replicas, PostgreSQL, Redis, the simulator/dispatcher/AI worker, and Nginx on a single EC2 t3.small with encrypted gp3. Both API replicas share the same state and Redis channel. Caddy publishes 80/443 for the canonical hostname with automatic public TLS and HTTP redirection. SSH remains restricted to the operator address. PostgreSQL, Redis, and the direct API ports have no host mappings. The web diagnostic port binds to loopback.
 
 A daily systemd timer creates bounded on-host logical PostgreSQL backups. Another timer checks committed score freshness, Redis, outbox backlog and disk pressure. The two replicas cover process failure. Single-host loss and loss of its encrypted disk remain shared failure modes. [Deployment and restore evidence](docs/TEST_REPORT.md)

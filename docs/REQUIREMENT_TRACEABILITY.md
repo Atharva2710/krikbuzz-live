@@ -1,6 +1,6 @@
 # Requirement-to-test traceability
 
-Baseline `8648126`. Status refers to the named behavior and scope of evidence. **Locally verified** includes CI and isolated local infrastructure, with fixtures identified below. **Implemented but untested** indicates the real outcome lacks a direct check. **Partial** indicates that a required part of the outcome remains open. No application requirement has production verification evidence.
+Baseline `8648126`. Status refers to the named behavior and scope of evidence. **Locally verified** includes CI and isolated local infrastructure, with fixtures identified below. **Implemented but untested** indicates the real outcome lacks a direct check. **Partial** indicates that a required part of the outcome remains open. The baseline table is historical. See the production evidence added below for public verification status.
 
 Test names below refer to files under [tests](../tests). Existing results are identified in the [test report](TEST_REPORT.md). Fresh audit executions are listed in the [engineering audit](ENGINEERING_AUDIT.md).
 
@@ -67,3 +67,27 @@ Test names below refer to files under [tests](../tests). Existing results are id
 | M2 sequence continuity and atomic writes | `transactions.test.js` covers two scheduled writers, concurrent forced writes, persisted replay and an injected outbox rollback. |
 | M4 lock, settle, void and next-cycle isolation | `transactions.test.js` proves an illegal opening delivery closes the over's prediction window and settles a completed chase, voids an unplayed over and preserves the next-cycle receipt. |
 | D6 recovery | `recovery.test.js` is now a CI contract gate for Redis and PostgreSQL outages and worker restart with a fixture provider. |
+
+## Public production evidence
+
+Deployment used the release bundle from `505155c` and the later Nginx failover fix. See the [production test report](TEST_REPORT.md#public-production-verification) for measurements and acceptance limits.
+
+| Requirement | Public evidence and remaining coverage |
+| --- | --- |
+| M1 | Sign-up, login, unauthorized writes, privilege escalation prevention and the admin simulator contract passed. |
+| M2 | Public match listing, persisted replay, ongoing live deliveries and automatic recovery after a host reboot passed. Directed scoring edge cases are covered in the local transaction evidence. |
+| M3 and G1 | Public secure WebSocket replay and the 50-client delivery and latency check passed. A follow-up run observed 25 connections on each replica. Stopped-replica failover passed. |
+| M4 | Public concurrent submission, prediction lock, scoring and leaderboard contracts passed. |
+| M5 | Public Sarvam moderation accepted benign chat and rejected abuse. Shared limit and peer chat checks use the existing fixture-backed coverage. |
+| M6 | Public grounded Ask matched a persisted snapshot. Demand-driven commentary persisted on EC2. Every-delivery production coverage remains open while demand mode is active. |
+| M7 | Signed-out desktop and mobile-emulated access, keyboard navigation, automated accessibility and browser recovery passed. Manual screen-reader and physical mobile checks remain open. |
+| G2 | The public innings summary returned three AI highlights. |
+| B1 | VAPID was configured. Automated Chrome could not register a real push subscription. Device receipt remains open. |
+| B2 | Public offline scorecard reload passed on desktop and mobile emulation. |
+| B3 | Public synthesis and transcription of an audio fixture passed. End-to-end microphone input and playback on a physical device remain open. |
+| D1 | Public browser test opened the Time Machine at the cited delivery and checked the historical score. |
+| D2 | Public browser reconnect reproduced the exact missed-delivery recap. |
+| D3 | Public Ask evidence matched the cited persisted score and sequence. |
+| D4 | The public prediction contract verified locking and settlement. Full receipt rendering was outside the selected public browser checks. |
+| D5 | The on-host health probe confirmed fresh score data and zero outbox backlog. Browser dashboard degradation coverage remains open. |
+| D6 | Public 50-client load, stopped-replica failover and controlled EC2 reboot recovery passed. |

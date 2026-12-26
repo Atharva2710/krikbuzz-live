@@ -1,4 +1,6 @@
-# Feature status
+# Feature status baseline
+
+This table records the pre-deployment baseline. See the [current production status by requirement](REQUIREMENT_TRACEABILITY.md#public-production-evidence).
 
 | Requirement | Evidence and current status |
 | --- | --- |
@@ -13,6 +15,6 @@
 | PWA, push and voice | PWA offline scorecard tested in desktop and mobile Chromium. Wicket push and browser speech input implemented and verified with mocked browser interfaces. Sarvam synthesis and transcription passed live fixture checks. Real push receipt and browser microphone hardware remain unverified. |
 | Differentiators | Historical snapshots, reconnect catch-up, evidence links, receipts and health data implemented. Local fault and latency measurements recorded. |
 
-Local integration evidence uses project-owned containers and fixtures. The source repository is private by owner instruction. [Sarvam smoke evidence](SARVAM_AI.md) records the authorized provider calls. Public application verification remains pending.
+Local integration evidence uses project-owned containers and fixtures. The source repository is private by owner instruction. [Sarvam smoke evidence](SARVAM_AI.md) records the authorized provider calls. Public verification followed this baseline.
 
-See [the audit traceability matrix](REQUIREMENT_TRACEABILITY.md) for individual status, code and test references, and the boundary between verified runtime behavior and fixture coverage. The current release has no production evidence.
+See [the audit traceability matrix](REQUIREMENT_TRACEABILITY.md) for individual status, code and test references, and the boundary between verified runtime behavior and fixture coverage. The [public test report](TEST_REPORT.md#public-production-verification) records the deployed results.
