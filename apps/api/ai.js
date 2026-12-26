@@ -112,6 +112,7 @@ export function createAI({ pool, redis, env = process.env, request }) {
   return {
     features: { demand, voice: voice.enabled, transcription: voice.transcription, ...(continuous ? { continuousSince: since } : {}) },
     budgetStatus: () => budget?.status() ?? 'unmetered',
+    budgetUsage: () => budget?.usage() ?? { status: 'unmetered' },
     transcribe: voice.transcribe,
     async requestCommentary() {
       if (!demand) return false;

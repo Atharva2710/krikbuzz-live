@@ -30,7 +30,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql', '008_ai_usage_reservations.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -347,7 +347,8 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     ]);
     expect(reservations.map(item => item.status).sort()).toEqual(['fulfilled', 'rejected']);
     const record = reservations.find(item => item.status === 'fulfilled').value;
-    await record(10, 5, 200000);
+    // Two acknowledgements for one request may race. Exactly one can adjust the cost and units.
+    await Promise.all([record(10, 5, 200000), record(10, 5, 200000)]);
     await second.reserve('moderation', 740000);
     await expect(first.reserve('ask', 61000)).rejects.toThrow('spending limit');
     const { rows: [total] } = await pool.query("SELECT reserved_microrupees::int AS spent FROM ai_usage_budget WHERE scope='fixture'");
@@ -356,6 +357,78 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     await overage(10, 5, 63000);
     expect(await second.status()).toBe('exhausted');
     await expect(second.reserve('ask', 1)).rejects.toThrow('spending limit');
+    const usage = await second.usage();
+    expect(usage).toMatchObject({ status: 'exhausted', estimatedMicrorupees: 1003000 });
+    expect(usage.operations).toContainEqual({
+      operation: 'moderation', requests: 1, inputUnits: 0, outputUnits: 0,
+      estimatedMicrorupees: 740000, unreconciledRequests: 1, unreconciledMicrorupees: 740000,
+    });
+    expect(usage.operations).toContainEqual(expect.objectContaining({
+      inputUnits: 10, outputUnits: 5, estimatedMicrorupees: 200000, unreconciledRequests: 0,
+    }));
+  });
+
+  it('logs one configured warning across processes and preserves the charge across campaign or rate expiry', async () => {
+    const env = { AI_BUDGET_SCOPE: 'expiry-fixture', AI_BUDGET_RUPEES: '1000', AI_BUDGET_WARNING_RUPEES: '500' };
+    const first = createBudget(pool, env);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const record = await first.reserve('ask', 100000000);
+      await record(10, 5, 600000000);
+      const restart = createBudget(pool, env);
+      const refunded = await restart.reserve('commentary', 100000000);
+      await refunded(10, 5, 0);
+      expect(warn.mock.calls.flat().filter(message => message.includes('configured INR 500'))).toHaveLength(1);
+      expect(await restart.usage()).toMatchObject({
+        estimatedMicrorupees: 600000000, warningMicrorupees: 500000000, warnedAt: expect.any(Date),
+      });
+
+      const cutoff = '2020-01-31T23:59:00+05:30';
+      const expired = createBudget(pool, { ...env, AI_BUDGET_EXPIRES_AT: cutoff });
+      await expect(expired.reserve('ask', 1)).rejects.toThrow('window expired');
+      expect(await expired.usage()).toMatchObject({ expired: true, estimatedMicrorupees: 600000000 });
+      const ratesExpired = createBudget(pool, { ...env, AI_BUDGET_RATES_VALID_UNTIL: cutoff });
+      await expect(ratesExpired.reserve('ask', 1)).rejects.toThrow('rates require verification');
+      expect(await ratesExpired.status()).toBe('rates_expired');
+      expect(await ratesExpired.usage()).toMatchObject({
+        ratesExpired: true, ratesValidUntil: '2020-01-31T18:29:00.000Z', expired: false,
+        status: 'rates_expired', estimatedMicrorupees: 600000000,
+      });
+      const malformed = createBudget(pool, { ...env, AI_BUDGET_RATES_VALID_UNTIL: '2027-01-01T00:00:00' });
+      expect(await malformed.status()).toBe('unavailable');
+      await expect(malformed.reserve('ask', 1)).rejects.toThrow('configuration is invalid');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps full holds when text metering is missing or speech fails and reconciles successful speech', async () => {
+    const env = {
+      SARVAM_API_KEY: 'fixture', SARVAM_VOICE_ENABLED: 'true',
+      AI_BUDGET_SCOPE: 'provider-outcomes', AI_BUDGET_RUPEES: '1',
+      AI_BUDGET_TEXT_INPUT_PER_MILLION: '10', AI_BUDGET_TEXT_OUTPUT_PER_MILLION: '25',
+      AI_BUDGET_TTS_PER_THOUSAND: '3',
+    };
+    const budget = createBudget(pool, env);
+    const fixtureRedis = { get: vi.fn().mockResolvedValue(null), eval: vi.fn().mockResolvedValueOnce(0).mockResolvedValue(1),
+      set: vi.fn().mockResolvedValue('OK') };
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"allowed":true}' } }] }))
+      .mockRejectedValueOnce(new Error('network failure'))
+      .mockResolvedValueOnce(Response.json({ audios: [Buffer.from('fixture MP3 response').toString('base64')] }));
+    const provider = createProvider({ redis: fixtureRedis, env, request, budget });
+    const voice = createVoice({ redis: fixtureRedis, env, request, budget });
+    await expect(provider.json('Return JSON.', {})).resolves.toEqual({ allowed: true });
+    await expect(voice.speak('Four runs.')).rejects.toThrow('network failure');
+    expect(await voice.speak('Wide ball.')).toEqual(expect.any(String));
+    const { operations } = await budget.usage();
+    expect(operations).toContainEqual(expect.objectContaining({
+      operation: 'ask', requests: 1, unreconciledRequests: 1, unreconciledMicrorupees: expect.any(Number),
+    }));
+    expect(operations).toContainEqual({
+      operation: 'tts', requests: 2, inputUnits: 10, outputUnits: 0,
+      estimatedMicrorupees: 60000, unreconciledRequests: 1, unreconciledMicrorupees: 30000,
+    });
   });
 
 

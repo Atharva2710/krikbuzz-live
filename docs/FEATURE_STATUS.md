@@ -23,3 +23,7 @@ See [the audit traceability matrix](REQUIREMENT_TRACEABILITY.md) for individual 
 ## Final release candidate
 
 Continuous Sarvam cutoff, reconnect commentary sync, bounded estimated AI spending, per-delivery voice and redesigned live cricket panels are in the release candidate. Consult the [final release verification](TEST_REPORT.md#final-ai-and-match-centre-release) for production status.
+
+## AI spending controls
+
+Configured Sarvam budgets now persist each new reservation until reported usage can be reconciled. Unreconciled holds remain fully charged against the application estimate, including when an API call fails or usage is missing. An admin can read aggregate usage at `GET /api/admin/ai/usage`. Optional campaign and price-verification cutoffs block new reservations. Coverage below is local and fixture-backed. [Budget verification](TEST_REPORT.md#durable-ai-spending-ledger)

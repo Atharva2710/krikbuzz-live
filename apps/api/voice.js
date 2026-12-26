@@ -51,13 +51,13 @@ export function createVoice({ redis, env, request = fetch, budget }) {
       body.set('model', env.SARVAM_STT_MODEL || 'saaras:v4');
       body.set('mode', 'transcribe');
       body.set('language_code', 'en-IN');
+      const seconds = Math.ceil((wav.length - 44) / 32000);
+      let record;
       if (budget) {
         const rate = Number(env.AI_BUDGET_STT_PER_HOUR);
         if (!(rate > 0 && rate <= 100000)) return null;
-        const seconds = Math.ceil((wav.length - 44) / 32000);
         const cost = Math.ceil(rate * 1_000_000 * seconds / 3600);
-        const record = await budget.reserve('stt', cost);
-        await record(seconds, 0);
+        record = await budget.reserve('stt', cost);
       }
       const response = await request('https://api.sarvam.ai/speech-to-text', {
         method: 'POST', body, headers: { 'api-subscription-key': key },
@@ -69,7 +69,9 @@ export function createVoice({ redis, env, request = fetch, budget }) {
       }
       if (!response.ok) return null;
       const { transcript } = await response.json();
-      return typeof transcript === 'string' ? transcript.trim().slice(0, 350) || null : null;
+      if (typeof transcript !== 'string') return null;
+      if (record) await record(seconds, 0).catch(() => {});
+      return transcript.trim().slice(0, 350) || null;
     },
     async speak(input, delivery = null) {
       if (!enabled) return null;
@@ -92,12 +94,12 @@ export function createVoice({ redis, env, request = fetch, budget }) {
         return null;
       }
       if (decision !== 1) throw new VoiceLimit('The daily delivery audio limit has been reached.');
+      let record;
       if (budget) {
         const rate = Number(env.AI_BUDGET_TTS_PER_THOUSAND);
         if (!(rate > 0 && rate <= 100000)) return null;
         const cost = Math.ceil(rate * 1000 * chars);
-        const record = await budget.reserve('tts', cost);
-        await record(chars, 0);
+        record = await budget.reserve('tts', cost);
       }
       const response = await request('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
@@ -114,6 +116,7 @@ export function createVoice({ redis, env, request = fetch, budget }) {
       const { audios } = await response.json();
       const audio = audios?.[0];
       if (typeof audio !== 'string' || audio.length < 16 || audio.length > 128000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return null;
+      if (record) await record(chars, 0).catch(() => {});
       await redis.set(cache, audio, 'EX', 3600).catch(() => {});
       return audio;
     },
