@@ -62,3 +62,7 @@ The first CI run exposed an uncaught checked-out PostgreSQL connection error in 
 ## Evidence navigation and Time Machine
 
 Two focused Playwright tests passed against the packaged frontend with desktop and Pixel 7 profiles. The test opens an Ask citation and verifies the referenced runs, wickets and overs against the historical batting score. It waits for the live head to advance, checks that the replay score remains fixed, navigates to adjacent deliveries, and holds a snapshot response while testing Return to live and focus restoration.
+
+## Cached restart catch-up and connection health
+
+The packaged baseline showed a 41-delivery recap after a reload even though the socket began at sequence 42, skipping the missing deliveries in the stream. The fix resumed from the saved sequence 1, replayed 2 through 42 and counted only those deliveries. The next live delivery, 43, remained outside the recap. The cached-reload fixture and the real WebSocket unplug/reconnect test passed in desktop and mobile profiles. Connection health now shows recovered delivery count and the time of the last applied score.

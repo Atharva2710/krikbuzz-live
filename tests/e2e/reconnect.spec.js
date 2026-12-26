@@ -159,3 +159,39 @@ test('retires a held initial request so the next online attempt can bootstrap', 
     release()
   }
 })
+
+test('replays beyond the recent-history window after loading a cached score', async ({ page, request }) => {
+  await expect.poll(() => persistedHead(request)).toBeGreaterThan(0);
+  const response = await request.get(matchPath + '/balls?since=0');
+  expect(response.ok()).toBe(true);
+  const opening = (await response.json()).balls[0];
+  expect(opening.seq).toBe(1);
+  await page.addInitScript(ball => {
+    localStorage.setItem('krikbuzz-score-v1', JSON.stringify({
+      match: { id: 'demo', lastSeq: 1, state: ball.state }, balls: [ball], lastSync: 1,
+    }));
+  }, opening);
+  await page.route('**/api/matches', route => route.fulfill({ json: {
+    matches: [{ id: 'demo', lastSeq: 42, state: opening.state }],
+  } }));
+  const cursors = [];
+  let truncatedRead = false;
+  await page.route('**/api/matches/demo/balls?since=*', route => {
+    truncatedRead = true;
+    return route.fulfill({ json: { balls: [{ ...opening, seq: 42 }] } });
+  });
+  await page.routeWebSocket('**/ws?*', socket => {
+    cursors.push(new URL(socket.url()).searchParams.get('since'));
+    socket.send(JSON.stringify({ type: 'replay-head', seq: 42 }));
+    for (let seq = 2; seq <= 43; seq++) socket.send(JSON.stringify({ ...opening, type: 'ball', seq }));
+  });
+  await page.goto('/#tools');
+  await expect(page.getByText(/41 missed deliveries replayed, #2–#42/)).toBeVisible();
+  expect(cursors).toEqual(['1']);
+  expect(truncatedRead).toBe(false);
+
+  const health = page.getByRole('region', { name: 'Connection health' });
+  await expect(health.locator('div').filter({ has: page.getByText('Last delivery', { exact: true }) }).locator('dd')).toHaveText('43');
+  await expect(health.locator('div').filter({ has: page.getByText('Missed deliveries recovered', { exact: true }) }).locator('dd')).toHaveText('41');
+  await expect(health.locator('time')).toHaveAttribute('datetime', /T/);
+});
