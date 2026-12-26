@@ -71,13 +71,13 @@ The packaged baseline showed a 41-delivery recap after a reload even though the 
 
 Built the tracked source at `505155c` into Linux/amd64 app and web images. The release overlay validated private data-service ports, expected image tags, bounded logs, and Caddy's hostname-only environment. The initial build from a privately extracted archive made package files unreadable to the image's non-root user. Rebuilding with tracked permissions preserved fixed migration startup.
 
-The isolated Compose stack used the prebuilt images, completed migrations and served HTTPS with a local CA. Fifty WebSocket clients connected to one proxied WSS origin and received all 150 expected frames from three committed deliveries. There were zero missing, duplicate or out-of-order frames and zero socket errors. Latencies were 126 ms p50, 134 ms p95, 138 ms p99 and 139 ms maximum. These measurements are from a local rehearsal, with a local CA. Public TLS, AWS deployment and the deployed load run remain pending. [AWS deployment packet](AWS_DEPLOYMENT.md)
+The isolated Compose stack used the prebuilt images, completed migrations and served HTTPS with a local CA. Fifty WebSocket clients connected to one proxied WSS origin and received all 150 expected frames from three committed deliveries. There were zero missing, duplicate or out-of-order frames and zero socket errors. Latencies were 126 ms p50, 134 ms p95, 138 ms p99 and 139 ms maximum. These measurements are from a local rehearsal, with a local CA. Public TLS, AWS deployment and the deployed load run were pending at the time of this rehearsal. [AWS deployment packet](AWS_DEPLOYMENT.md)
 
 ## AWS production deployment before public cutover
 
 The release bundle from `505155c` is running on an Ubuntu 24.04 `t3.small` in Mumbai. AWS confirmed the launched root volume is encrypted 40 GiB gp3 and IMDSv2 is required. Artifact checksums passed on-host. Migrations exited successfully, the loopback reverse proxy returned healthy, and PostgreSQL, Redis, two APIs and the combined simulator/dispatcher/AI worker were running.
 
-The private 50-client hosted test split 25/25 between the EC2 API replicas through SSH tunnels for 30 seconds. All 550 expected frames arrived from 11 committed deliveries. There were no missing or duplicate frames, ordering or socket errors, incomplete clients, or samples over one second. Replica 1 measured p50/p95/p99/max 232/378/432/433 ms; replica 2 measured 232/360/433/433 ms. Public HTTPS and WSS measurements remain pending.
+The private 50-client hosted test split 25/25 between the EC2 API replicas through SSH tunnels for 30 seconds. All 550 expected frames arrived from 11 committed deliveries. There were no missing or duplicate frames, ordering or socket errors, incomplete clients, or samples over one second. Replica 1 measured p50/p95/p99/max 232/378/432/433 ms; replica 2 measured 232/360/433/433 ms. Public HTTPS and WSS measurements came after this pre-cutover run.
 
 An initial stopped-primary probe exposed a WebSocket opening-handshake timeout while HTTP health still passed. A scoped Nginx connect deadline and peer retry fixed the stopped-replica case. The EC2 retest replayed deliveries 4290 and 4291 over the surviving replica with no duplicates in 3.7 seconds, and the stopped replica was restarted.
 
@@ -87,4 +87,29 @@ Production Sarvam accepted the allowed chat message (201), rejected an abusive m
 
 The daily backup timer ran and produced a PostgreSQL dump. An on-host restore into a separate database matched the snapshot's watermark 2 and contained both delivery rows. Off-host transfer remains pending explicit approval of the destination and payload. The five-minute health timer recorded a two-second delivery age, zero pending outbox events, and 11% disk usage. These are point-in-time measurements.
 
-The manual DuckDNS A-record change is pending. Public certificate issuance, the canonical 50-client WSS run and unauthenticated browser access remain open.
+The DNS cutover, public certificate issuance, canonical load run and signed-out browser access are recorded below.
+
+## Public production verification
+
+December 26, 2026. DuckDNS matched the EC2 IPv4 on authoritative and public resolvers. HTTP redirected to HTTPS with status 308. The public endpoint returned 200 on the health route. The trusted Let's Encrypt certificate covers `krikbuzz-live1.duckdns.org` and is valid through March 26, 2027 UTC. WSS reused the public TLS endpoint.
+
+| Public check | Observed outcome |
+| --- | --- |
+| M1 authentication and authorization | Public API suite passed 10 cases, including scoped admin simulation. A temporary test administrator was demoted afterward. Two fixture-only moderation cases were skipped and actual Sarvam moderation was tested separately. |
+| M2 scoring and persistence | Continued to commit ordered deliveries on the public endpoint. Reboot advanced from head 4605 to 4609, and the reconnect received all four intervening deliveries. |
+| M3 and G1 realtime | The 30-second public 50-client run received all 550 expected frames, with zero missing, duplicate, out-of-order or socket-error frames. p50/p95/p99/max were 137/216/279/669 ms. A second 15-second sample confirmed 25 simultaneous upstream connections in each replica and all 250 expected frames. |
+| M4 predictions and leaderboard | Public contracts covered concurrent submission, lock, settlement and leaderboard agreement. |
+| M5 chat moderation | Live Sarvam returned HTTP 201 for allowed banter and 422 for an abusive test message. |
+| M6 and G2 AI | Ask returned an AI answer whose score and cited sequence matched the fetched persisted snapshot. Demand-driven commentary persisted on EC2, and the public innings summary returned three AI highlights. Continuous every-delivery commentary was not exercised. Production remains in demand mode. |
+| M7 responsive and accessible UI | Eight targeted public Playwright checks passed across desktop and Pixel 7 emulation, including automated accessibility. Independent fresh signed-out desktop and mobile-emulated sessions rendered live scores with no JavaScript errors or horizontal overflow. |
+| B2 offline PWA | Public browser reload displayed the saved scorecard offline on both viewport profiles. |
+| B3 voice Ask | Public synthesis produced a 56,842-byte clip. Public Sarvam transcription matched a generated WAV fixture. Physical microphone and speaker checks remain open. |
+| B1 wicket push | VAPID is configured. The real automated Chrome subscription attempt failed before receipt because push registration was unavailable in that environment. Test a physical device separately. |
+
+Public WSS failover with API 1 stopped replayed sequences 4595 and 4596 through the surviving replica with zero duplicates, in 3.16 seconds after the stop. API 1 restarted and both replicas recovered. A controlled EC2 reboot caused transient startup connection errors and HTTP 502s. Public HTTPS/WSS, Docker services and both scheduled jobs recovered without manual restarts.
+
+After reboot, root disk usage was 3.9 GiB of 38 GiB (11%), and Ubuntu reported 1,264 MiB of available memory. A point-in-time Docker sample showed approximately 295 MiB summed container memory and approximately 5% summed CPU, outside the load test. The health probe recorded zero pending outbox events and a one-second-old delivery. Backups ran before and after reboot, with private mode 0600 and a seven-day retention policy. The production runtime file is also mode 0600. No database content was exported off-host.
+
+The AWS API reported an active Free Plan and $100 displayed credits after launch. Charges may post later. The budget estimate through January 31 remains $32.63 baseline or $38.09 with 50 GB of billable egress, below the $70 ceiling under the documented assumptions. [AWS estimate and assumptions](AWS_DEPLOYMENT.md)
+
+Manual acceptance remains for actual wicket push receipt, physical microphone and playback, evaluator access to the private repository, and approval of any off-host backup transfer. Keep Sarvam in demand mode.
