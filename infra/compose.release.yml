@@ -22,6 +22,8 @@ services:
     platform: linux/amd64
     image: krikbuzz-web:${RELEASE_SHA:?Set RELEASE_SHA to the packaged commit}-amd64
     logging: *release-logs
+    volumes:
+      - ./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro
   postgres:
     ports: !reset []
     logging: *release-logs
