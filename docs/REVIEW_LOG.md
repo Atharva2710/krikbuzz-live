@@ -76,3 +76,7 @@ Independent review found that a delayed snapshot could reopen historical mode af
 ## Cached restart catch-up
 
 Independent review confirmed the saved cursor and replay boundary behavior. The reviewer requested a fixture startup poll and validation of stored synchronization timestamps. Both are in the approved diff.
+
+## Public production verification
+
+Independent QA used fresh signed-out desktop and mobile-emulated browser sessions over public HTTPS. Both received contiguous WSS deliveries and rendered the match centre without JavaScript errors. The evidence review found outdated pre-cutover status in the feature matrix, traceability and AWS runbook. The release documentation now dates the prior evidence and links the public results. It identifies actual push receipt and physical voice checks as pending device acceptance.

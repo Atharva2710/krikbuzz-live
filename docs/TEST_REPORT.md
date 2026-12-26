@@ -96,8 +96,8 @@ December 26, 2026. DuckDNS matched the EC2 IPv4 on authoritative and public reso
 | Public check | Observed outcome |
 | --- | --- |
 | M1 authentication and authorization | Public API suite passed 10 cases, including scoped admin simulation. A temporary test administrator was demoted afterward. Two fixture-only moderation cases were skipped and actual Sarvam moderation was tested separately. |
-| M2 scoring and persistence | Continued to commit ordered deliveries on the public endpoint. Reboot advanced from head 4605 to 4609, and the reconnect received all four intervening deliveries. |
-| M3 and G1 realtime | The 30-second public 50-client run received all 550 expected frames, with zero missing, duplicate, out-of-order or socket-error frames. p50/p95/p99/max were 137/216/279/669 ms. A second 15-second sample confirmed 25 simultaneous upstream connections in each replica and all 250 expected frames. |
+| M2 scoring and persistence | Continued to commit ordered deliveries on the public endpoint. After reboot the head advanced from 4605 to 4609, and the reconnect received all four intervening deliveries. |
+| M3 and G1 realtime | The 30-second public 50-client run received all 550 expected frames, with zero missing or duplicate frames, ordering violations or socket errors. p50/p95/p99/max were 137/216/279/669 ms. A second 15-second sample confirmed 25 simultaneous upstream connections in each replica and all 250 expected frames. |
 | M4 predictions and leaderboard | Public contracts covered concurrent submission, lock, settlement and leaderboard agreement. |
 | M5 chat moderation | Live Sarvam returned HTTP 201 for allowed banter and 422 for an abusive test message. |
 | M6 and G2 AI | Ask returned an AI answer whose score and cited sequence matched the fetched persisted snapshot. Demand-driven commentary persisted on EC2, and the public innings summary returned three AI highlights. Continuous every-delivery commentary was not exercised. Production remains in demand mode. |

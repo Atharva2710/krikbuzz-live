@@ -1,4 +1,6 @@
-# AWS deployment approval packet
+# AWS deployment runbook
+
+The approved Mumbai instance is serving the canonical hostname. See the [public deployment evidence](TEST_REPORT.md#public-production-verification) for live results.
 
 ## Recommended configuration
 
@@ -13,7 +15,7 @@ Use one Linux On-Demand `t3.small` in the existing new-experience AWS project in
 
 The December 26 read-only preflight matched the new KrikBuzz account using `krikbuzz-prod-mumbai` and the separate Codex Toolkit entry `aws-krikbuzz-production`. AWS reported active Free Plan and $100 displayed credits. Mumbai returned eligible `t3.small` offerings and public subnets in three Availability Zones, eight Standard On-Demand vCPUs, five Elastic IP slots, and no existing EC2 instances or allocated Elastic IPs. The eligible Canonical Ubuntu 24.04 x86 AMI was `ami-01545e17d67f713fd`, with no Marketplace codes. Account-default EBS encryption was off. Set encryption directly on launch.
 
-The owner's $70 authorization applies only to an eligible Free Plan account. AWS Billing Support confirmation for this account remains pending because the previous account also received credits. Keep provisioning paused until that is resolved. The displayed balance establishes account state. Eligibility depends on AWS's terms and account-specific confirmation. [AWS Free Tier terms](https://aws.amazon.com/free/terms/) · [New AWS experience service availability](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
+The owner's $70 authorization applies only to an eligible Free Plan account. The owner reported that AWS Billing Support confirmed eligibility for the new account's $100 Free Plan credits before launch. The post-launch account check still showed an active Free Plan. The $70 operating ceiling applies through January 31. [AWS Free Tier terms](https://aws.amazon.com/free/terms/) · [New AWS experience service availability](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
 
 ## Estimated AWS credit usage
 
