@@ -34,13 +34,20 @@ function percentiles(values) {
 }
 
 async function run() {
-  const origins = [parseUrl(process.env.QA_URL, 'QA_URL'), parseUrl(process.env.QA_URL_2, 'QA_URL_2')];
-  if (origins[0] === origins[1]) throw new Error('Provide origins for two different API instances.');
+  const publicRun = process.env.QA_PUBLIC_ONLY === '1';
+  const origins = [parseUrl(process.env.QA_URL, 'QA_URL')];
+  if (publicRun) {
+    if (process.env.QA_URL_2) throw new Error('Omit QA_URL_2 for the public proxy run.');
+  } else {
+    const second = parseUrl(process.env.QA_URL_2, 'QA_URL_2');
+    if (second === origins[0]) throw new Error('Provide origins for two different API instances.');
+    origins.push(second);
+  }
   const clientCount = integerEnv('QA_CLIENTS', 50, 2, 500);
   const durationMs = integerEnv('QA_DURATION_MS', 30000, 10000, 300000);
   const expectRealtime = process.env.QA_REQUIRE_UNDER_SECOND === '1';
-  const [match, peer] = await Promise.all(origins.map(readMatch));
-  const since = Math.min(match.lastSeq, peer.lastSeq);
+  const heads = await Promise.all(origins.map(readMatch));
+  const since = Math.min(...heads.map(match => match.lastSeq));
   const connections = [];
 
   try {
@@ -83,6 +90,7 @@ async function run() {
 
     console.log(JSON.stringify({
       allConnectedAt,
+      mode: publicRun ? 'public-proxy' : 'direct-replicas',
       durationMs,
       clientCount,
       since,

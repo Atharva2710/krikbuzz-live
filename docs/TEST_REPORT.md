@@ -66,3 +66,9 @@ Two focused Playwright tests passed against the packaged frontend with desktop a
 ## Cached restart catch-up and connection health
 
 The packaged baseline showed a 41-delivery recap after a reload even though the socket began at sequence 42, skipping the missing deliveries in the stream. The fix resumed from the saved sequence 1, replayed 2 through 42 and counted only those deliveries. The next live delivery, 43, remained outside the recap. The cached-reload fixture and the real WebSocket unplug/reconnect test passed in desktop and mobile profiles. Connection health now shows recovered delivery count and the time of the last applied score.
+
+## AWS release bundle rehearsal
+
+Built the tracked source at `505155c` into Linux/amd64 app and web images. The release overlay validated private data-service ports, expected image tags, bounded logs, and Caddy's hostname-only environment. The initial build from a privately extracted archive made package files unreadable to the image's non-root user. Rebuilding with tracked permissions preserved fixed migration startup.
+
+The isolated Compose stack used the prebuilt images, completed migrations and served HTTPS with a local CA. Fifty WebSocket clients connected to one proxied WSS origin and received all 150 expected frames from three committed deliveries. There were zero missing, duplicate or out-of-order frames and zero socket errors. Latencies were 126 ms p50, 134 ms p95, 138 ms p99 and 139 ms maximum. These measurements are from a local rehearsal, with a local CA. Public TLS, AWS deployment and the deployed load run remain pending. [AWS deployment packet](AWS_DEPLOYMENT.md)
