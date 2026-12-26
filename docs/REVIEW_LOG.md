@@ -80,3 +80,7 @@ Independent review confirmed the saved cursor and replay boundary behavior. The 
 ## Public production verification
 
 Independent QA used fresh signed-out desktop and mobile-emulated browser sessions over public HTTPS. Both received contiguous WSS deliveries and rendered the match centre without JavaScript errors. The evidence review found outdated pre-cutover status in the feature matrix, traceability and AWS runbook. The release documentation now dates the prior evidence and links the public results. It identifies actual push receipt and physical voice checks as pending device acceptance.
+
+## Final AI and match centre release
+
+Independent review found three cutover blockers. Reservations excluded the output schema, provider usage above the reservation was omitted from the ledger, and missing settings left some production Sarvam routes uncapped. The revision accounts for schema bytes, reconciles metered overages in PostgreSQL, and requires the ledger on paid production Sarvam paths. Enrichment also adopted the disconnect-safe transaction helper. Independent re-review approved the estimated application cap and identified account-wide provider billing as the reconciliation source.

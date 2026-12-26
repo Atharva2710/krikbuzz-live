@@ -1,3 +1,4 @@
+import { createBudget } from '../worker/budget.js';
 import { createHash } from 'node:crypto';
 import { commentaryMode, commentaryDemandKey } from '../worker/commentary-mode.js';
 import { createVoice } from './voice.js';
@@ -73,10 +74,14 @@ function statFor(intent, { state, data }) {
 }
 
 export function createAI({ pool, redis, env = process.env, request }) {
-  const provider = createProvider({ redis, env, request });
+  const budget = createBudget(pool, env);
+  const provider = createProvider({ redis, env, request, budget });
 
-  const voice = createVoice({ redis, env, request });
-  const demand = provider.enabled && commentaryMode(env, provider.name) === 'demand';
+  const voice = createVoice({ redis, env, request, budget });
+  const mode = commentaryMode(env, provider.name);
+  const demand = provider.enabled && mode === 'demand';
+  const since = env.AI_CONTINUOUS_SINCE;
+  const continuous = provider.enabled && mode === 'continuous' && since && Number.isFinite(Date.parse(since));
 
   async function readCached(key) {
     const raw = await redis.get(key).catch(() => null);
@@ -105,7 +110,8 @@ export function createAI({ pool, redis, env = process.env, request }) {
   }
 
   return {
-    features: { demand, voice: voice.enabled, transcription: voice.transcription },
+    features: { demand, voice: voice.enabled, transcription: voice.transcription, ...(continuous ? { continuousSince: since } : {}) },
+    budgetStatus: () => budget?.status() ?? 'unmetered',
     transcribe: voice.transcribe,
     async requestCommentary() {
       if (!demand) return false;
@@ -117,7 +123,7 @@ export function createAI({ pool, redis, env = process.env, request }) {
       const { rows: [ball] } = await pool.query(
         'SELECT commentary, data FROM balls WHERE match_id = $1 AND seq = $2', [matchId, seq],
       );
-      return ball ? voice.speak(ball.commentary ?? deliveryFact(ball.data)) : null;
+      return ball ? voice.speak(ball.commentary ?? deliveryFact(ball.data), [matchId, seq]) : null;
     },
     async moderate(text) {
       if (!provider.enabled) throw new Error('AI moderation unavailable');
@@ -125,7 +131,7 @@ export function createAI({ pool, redis, env = process.env, request }) {
       const key = `ai:moderate:v1:${provider.id}:${id}`;
       const cached = await readCached(key);
       if (typeof cached === 'boolean') return cached;
-      const result = await provider.json(moderationPolicy, { text }, { maxTokens: 512, safety: true });
+      const result = await provider.json(moderationPolicy, { text }, { maxTokens: 512, safety: true, operation: 'moderation' });
       if (typeof result?.allowed !== 'boolean' || Object.keys(result).length !== 1) {
         throw new Error('Invalid AI moderation verdict');
       }

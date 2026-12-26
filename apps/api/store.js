@@ -46,12 +46,13 @@ export function ballFromRow(row) {
   return {
     ...row.data, seq: Number(row.seq), createdAt: row.created_at,
     commentary: row.commentary || deliveryFact(row.data), commentarySource: row.commentary_source || 'verified',
+    ...(Number(row.ai_attempts) >= 3 ? { commentaryFailed: true } : {}),
   }
 }
 
 export async function readBalls(pool, matchId, since, through = Number.MAX_SAFE_INTEGER, limit = 128) {
   const result = await pool.query(
-    `SELECT seq,data,created_at,commentary,commentary_source FROM balls
+    `SELECT seq,data,created_at,commentary,commentary_source,ai_attempts FROM balls
      WHERE match_id=$1 AND seq>$2 AND seq<=$3 ORDER BY seq LIMIT $4`,
     [matchId, since, through, limit],
   )
@@ -68,7 +69,22 @@ export async function createDelivery(pool, matchId, { force = false } = {}) {
     const match = result.rows[0]
     if (!match || (!force && !match.due)) return null
     const seq = Number(match.last_seq) + 1
-    const data = applyDelivery(match.state || initialState(), randomOutcome())
+    const previous = match.state || initialState()
+    const score = previous.scorecards[previous.innings - 1]
+    if (score && score.lastWicket === undefined) {
+      score.lastWicket = null
+      if (score.wickets && !previous.result) {
+        const { rows: [last] } = await client.query(`
+          SELECT data FROM balls WHERE match_id=$1 AND data @> $2::jsonb
+          ORDER BY seq DESC LIMIT 1
+        `, [matchId, { cycle: previous.cycle, innings: previous.innings, wicket: true }])
+        if (last) {
+          const atWicket = last.data.state.scorecards[previous.innings - 1]
+          score.lastWicket = { name: last.data.striker, runs: atWicket.runs, wickets: atWicket.wickets, legal: atWicket.legal }
+        }
+      }
+    }
+    const data = applyDelivery(previous, randomOutcome())
     const saved = await client.query(
       'INSERT INTO balls(match_id,seq,data) VALUES($1,$2,$3) RETURNING seq,data,created_at,commentary,commentary_source',
       [matchId, seq, data],

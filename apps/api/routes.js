@@ -7,7 +7,7 @@ import { authRoutes } from './auth.js'
 import { initialState } from './cricket.js'
 import { ballFromRow, createDelivery, publishLater, readBalls, transaction } from './store.js'
 import { createAI } from './ai.js'
-import { validSpeechClip } from './voice.js'
+import { validSpeechClip, VoiceLimit } from './voice.js'
 import { readVapidDetails } from './push-config.js'
 
 const sequence = z.coerce.number().int().min(0)
@@ -203,7 +203,10 @@ export function mountRoutes(app, { pool, redis, env }) {
     res.status(201).json({ message })
   })
 
-  router.get('/:id/ai/features', (_req, res) => res.json(ai.features))
+  router.get('/:id/ai/features', async (_req, res) => {
+    const budget = await Promise.resolve().then(ai.budgetStatus).catch(() => 'unavailable')
+    res.json({ ...ai.features, budget })
+  })
   router.post('/:id/ai/commentary', rateLimit(redis, req => `commentary:${req.ip}`, 60_000, 2), async (_req, res) => {
     const accepted = await ai.requestCommentary().catch(() => false)
     if (!accepted) return res.status(503).json({ error: 'AI commentary is temporarily unavailable.' })
@@ -211,9 +214,13 @@ export function mountRoutes(app, { pool, redis, env }) {
   })
   router.post('/:id/balls/:seq/voice', rateLimit(redis, req => `voice:${req.ip}`, 60_000, 4), async (req, res) => {
     const seq = sequence.parse(req.params.seq)
-    const audio = await ai.voiceDelivery(req.matchId, seq).catch(() => null)
-    if (!audio) return res.status(503).json({ error: 'Voice commentary is temporarily unavailable.' })
-    res.json({ audio })
+    try {
+      const audio = await ai.voiceDelivery(req.matchId, seq)
+      if (audio) return res.json({ audio })
+    } catch (error) {
+      if (error instanceof VoiceLimit) return res.status(429).json({ error: error.message })
+    }
+    res.status(503).json({ error: 'Voice commentary is temporarily unavailable.' })
   })
 
   router.post('/:id/voice/question', rateLimit(redis, req => `speech:${req.ip}`, 60_000, 3),

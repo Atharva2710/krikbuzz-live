@@ -38,3 +38,8 @@ The AI worker reconciles its Redis schedule every five seconds. It leaves a heal
 The Mumbai release runs two API replicas, PostgreSQL, Redis, the simulator/dispatcher/AI worker, and Nginx on a single EC2 t3.small with encrypted gp3. Both API replicas share the same state and Redis channel. Caddy publishes 80/443 for the canonical hostname with automatic public TLS and HTTP redirection. SSH remains restricted to the operator address. PostgreSQL, Redis, and the direct API ports have no host mappings. The web diagnostic port binds to loopback.
 
 A daily systemd timer creates bounded on-host logical PostgreSQL backups. Another timer checks committed score freshness, Redis, outbox backlog and disk pressure. The two replicas cover process failure. Single-host loss and loss of its encrypted disk remain shared failure modes. [Deployment and restore evidence](docs/TEST_REPORT.md)
+
+
+## Final release AI changes
+
+The release candidate gates production Sarvam calls through a shared Postgres cost ledger. The worker uses a fixed continuous-mode cutover timestamp, durable delivery coordinates and transactional outbox events. The browser can recover enriched commentary for its already cached delivery window on reconnect. Redis holds bounded on-demand MP3 cache entries and coordinates identical requests between replica processes. The score transaction records each wicket's score and legal-ball watermark so player cards and partnerships follow the authoritative match state. [Release and spending controls](docs/SARVAM_AI.md#final-release-cutover)

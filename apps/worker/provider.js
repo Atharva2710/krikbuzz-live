@@ -1,3 +1,5 @@
+import { BudgetExhausted, sarvamRates } from './budget.js';
+
 const providers = {
   sarvam: {
     endpoint: 'https://api.sarvam.ai/v2/chat/completions',
@@ -18,6 +20,12 @@ const providers = {
 };
 
 export class InvalidAIOutput extends Error {}
+export class ProviderUnavailable extends Error {
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 export function boundedInteger(value, fallback, min, max) {
   const number = Number(value);
@@ -61,7 +69,7 @@ function readEndpoint(base, fallback) {
   return url;
 }
 
-export function createProvider({ redis, env = process.env, request = fetch }) {
+export function createProvider({ redis, env = process.env, request = fetch, budget }) {
   const name = env.AI_PROVIDER || (env.GROQ_API_KEY ? 'groq' : env.GEMINI_API_KEY ? 'gemini' : env.SARVAM_API_KEY ? 'sarvam' : '');
   const settings = Object.hasOwn(providers, name) ? providers[name] : null;
   const key = settings && (name === 'sarvam' ? env.SARVAM_API_KEY : env.AI_API_KEY || env[settings.key])?.trim();
@@ -88,12 +96,12 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
     enabled,
     name,
     id: [name, model, moderation].join('-'),
-    async json(system, payload, { maxTokens = 400, safety = false, schema } = {}) {
+    async json(system, payload, { maxTokens = 400, safety = false, schema, operation = 'ask' } = {}) {
       if (!enabled) throw new Error('AI provider is not configured');
       const activeModel = safety ? moderation : model;
       const scope = `${name}:${activeModel}`;
       const pauseKey = `ai:${scope}:paused`;
-      if (await redis.get(pauseKey)) throw new Error('AI provider is temporarily throttled');
+      if (await redis.get(pauseKey)) throw new ProviderUnavailable('AI provider is temporarily throttled');
       const content = JSON.stringify(payload);
       const now = Math.floor(Date.now() / 1000);
       const minute = Math.floor(now / 60);
@@ -107,9 +115,16 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
         `ai:${scope}:token:d:${day}`,
       ];
       // Reserve conservatively before calling, then release unused tokens when usage is supplied.
-      const reserve = Buffer.byteLength(system) + Buffer.byteLength(content) + maxTokens + 96;
+      const schemaBytes = schema ? Buffer.byteLength(JSON.stringify(schema)) : 0;
+      const reserve = Buffer.byteLength(system) + Buffer.byteLength(content) + schemaBytes + maxTokens + 128;
       const wait = await redis.eval(quotaScript, 4, ...keys, reserve, ...limitsFor(safety), minuteTtl, dayTtl, minuteTtl, dayTtl);
-      if (wait > 0) throw new Error('AI quota exhausted');
+      if (wait > 0) throw new ProviderUnavailable('AI quota exhausted (local request or token limit)');
+      let record;
+      const rates = budget && sarvamRates(env, activeModel);
+      if (budget) {
+        if (!rates || name !== 'sarvam') throw new BudgetExhausted('Missing verified model price');
+        record = await budget.reserve(operation, Math.ceil(reserve * rates.input + maxTokens * rates.output));
+      }
       const response = await request(endpoint, {
         method: 'POST',
         headers: {
@@ -136,7 +151,7 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
         const seconds = boundedInteger(rawDelay ?? '', response.status === 402 ? 3600 : 60, 1, 86400);
         await redis.set(pauseKey, '1', 'EX', seconds).catch(() => {});
       }
-      if (!response.ok) throw new Error(`AI provider returned HTTP ${response.status}`);
+      if (!response.ok) throw new ProviderUnavailable(`provider HTTP ${response.status}`);
       let value;
       try {
         value = await response.json();
@@ -148,6 +163,11 @@ export function createProvider({ redis, env = process.env, request = fetch }) {
       if (Number.isSafeInteger(tokens) && tokens > 0 && tokens < reserve) {
         // An expired window must never be recreated by a late provider response.
         await redis.eval(releaseScript, 2, ...keys.slice(2), reserve - tokens).catch(() => {});
+      }
+      const input = value?.usage?.prompt_tokens;
+      const output = value?.usage?.completion_tokens;
+      if (record && Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output >= 0) {
+        await record(input, output, Math.ceil(input * rates.input + output * rates.output)).catch(() => {});
       }
       const completion = value?.choices?.[0];
       if (completion?.finish_reason !== 'stop' || typeof completion.message?.content !== 'string') {

@@ -17,7 +17,7 @@ export function attachRealtime(server, { pool, redis, origin }) {
     try { notice = JSON.parse(raw) } catch { return }
     for (const viewer of viewers) {
       if (viewer.matchId !== notice.matchId) continue
-      if (notice.event.type === 'ball') drain(viewer)
+      if (notice.event.type === 'ball' || (notice.event.type === 'commentary' && notice.event.seq > viewer.cursor)) drain(viewer)
       else send(viewer.socket, notice.event)
     }
   })
@@ -45,6 +45,21 @@ export function attachRealtime(server, { pool, redis, origin }) {
           const seq = Number(result.rows[0]?.last_seq ?? 0)
           if (!send(viewer.socket, { type: 'replay-head', seq })) return
           viewer.replayHeadPending = false
+        }
+        if (viewer.commentaryPending) {
+          const { rows } = await pool.query(`
+            SELECT seq,commentary,commentary_source,ai_attempts FROM balls
+            WHERE match_id=$1 AND seq BETWEEN $2 AND $3 AND (commentary IS NOT NULL OR ai_attempts >= 3)
+            ORDER BY seq
+          `, [viewer.matchId, Math.max(1, viewer.cursor - 71), viewer.cursor])
+          if (!send(viewer.socket, {
+            type: 'commentary-sync',
+            updates: rows.map(row => ({
+              seq: Number(row.seq), commentary: row.commentary,
+              commentarySource: row.commentary_source, commentaryFailed: row.ai_attempts >= 3,
+            })),
+          })) return
+          viewer.commentaryPending = false
         }
         const balls = await readBalls(pool, viewer.matchId, viewer.cursor)
         for (const ball of balls) {
@@ -86,6 +101,7 @@ export function attachRealtime(server, { pool, redis, origin }) {
       const viewer = {
         socket: ws, matchId, cursor: Number(since), alive: true,
         replayHeadPending: url.searchParams.get('replayHead') === '1',
+        commentaryPending: url.searchParams.get('commentarySync') === '1',
       }
       viewers.add(viewer)
       ws.on('pong', () => { viewer.alive = true })
@@ -102,7 +118,7 @@ export function attachRealtime(server, { pool, redis, origin }) {
       const result = await pool.query("SELECT last_seq FROM matches WHERE id='demo'")
       const known = Number(result.rows[0]?.last_seq ?? 0)
       for (const viewer of viewers) {
-        if (viewer.replayHeadPending || viewer.cursor < known) drain(viewer)
+        if (viewer.replayHeadPending || viewer.commentaryPending || viewer.cursor < known) drain(viewer)
       }
     } catch {
       // The next poll resumes when PostgreSQL is available.

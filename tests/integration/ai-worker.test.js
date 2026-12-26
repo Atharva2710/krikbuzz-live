@@ -7,6 +7,9 @@ import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createProvider } from '../../apps/worker/provider.js';
 import { commentaryDemandKey } from '../../apps/worker/commentary-mode.js';
+import { applyDelivery, initialState } from '../../apps/api/cricket.js';
+import { createVoice } from '../../apps/api/voice.js';
+import { createBudget } from '../../apps/worker/budget.js';
 import { enrichBatch, startAI } from '../../apps/worker/index.js';
 
 const database = process.env.AI_TEST_DATABASE_URL;
@@ -27,7 +30,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -293,5 +296,83 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     const { rows } = await pool.query('SELECT highlights FROM innings_summaries WHERE cycle = 9');
     expect(rows[0].highlights).toHaveLength(3);
   }, 12000);
+
+
+  it('enriches both innings from a fixed cutover without a demand key or historical backfill', async () => {
+    await worker?.close();
+    worker = null;
+    const localPrefix = prefix + ':continuous';
+    const cutover = new Date();
+    let state = initialState(50);
+    let seq = 200;
+    await pool.query("INSERT INTO balls(match_id,seq,data,created_at) VALUES ('demo',199,$1,$2)",
+      [applyDelivery(state, { batRuns: 1 }), new Date(cutover.getTime() - 10000)]);
+    do {
+      const ball = applyDelivery(state, { batRuns: state.innings === 1 ? 1 : 0 });
+      state = ball.state;
+      await pool.query("INSERT INTO balls(match_id,seq,data,created_at) VALUES ('demo',$1,$2,$3)", [seq++, ball, cutover]);
+    } while (!state.result);
+
+    const continuous = startAI({ pool, redis, env: {
+      AI_PROVIDER: 'groq', AI_API_KEY: 'fixture', AI_MODEL: 'cutover-' + suffix,
+      AI_BASE_URL: `http://127.0.0.1:${fixture.address().port}/v1`,
+      AI_QUEUE_PREFIX: localPrefix, AI_COMMENTARY_MODE: 'continuous', AI_CONTINUOUS_SINCE: cutover.toISOString(),
+      AI_BATCH_SIZE: '25', AI_BATCH_INTERVAL_MS: '1000', AI_TOKENS_PER_MINUTE: '60000',
+    } });
+    try {
+      await continuous.ready;
+      expect(await redis.get(commentaryDemandKey({ AI_QUEUE_PREFIX: localPrefix }))).toBeNull();
+      await vi.waitFor(async () => {
+        const { rows: [result] } = await pool.query(`
+          SELECT count(*) FILTER (WHERE commentary_source='ai')::int AS enriched,
+            count(*) FILTER (WHERE seq=199 AND commentary IS NULL)::int AS historical
+          FROM balls WHERE seq BETWEEN 199 AND $1
+        `, [seq - 1]);
+        expect(result).toEqual({ enriched: seq - 200, historical: 1 });
+        const summaries = await pool.query('SELECT inning FROM innings_summaries WHERE cycle=50 ORDER BY inning');
+        expect(summaries.rows.map(item => item.inning)).toEqual([1, 2]);
+      }, { timeout: 10000 });
+    } finally {
+      await continuous.close();
+    }
+  }, 15000);
+
+  it('shares a persistent hard cost limit across processes and reconciles actual token counts', async () => {
+    const env = { AI_BUDGET_SCOPE: 'fixture', AI_BUDGET_RUPEES: '1' };
+    const first = createBudget(pool, env);
+    const second = createBudget(pool, env);
+    const reservations = await Promise.allSettled([
+      first.reserve('commentary', 650000),
+      second.reserve('tts', 650000),
+    ]);
+    expect(reservations.map(item => item.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const record = reservations.find(item => item.status === 'fulfilled').value;
+    await record(10, 5, 200000);
+    await second.reserve('moderation', 740000);
+    await expect(first.reserve('ask', 61000)).rejects.toThrow('spending limit');
+    const { rows: [total] } = await pool.query("SELECT reserved_microrupees::int AS spent FROM ai_usage_budget WHERE scope='fixture'");
+    expect(total.spent).toBe(940000);
+    const overage = await first.reserve('ask', 10000);
+    await overage(10, 5, 63000);
+    expect(await second.status()).toBe('exhausted');
+    await expect(second.reserve('ask', 1)).rejects.toThrow('spending limit');
+  });
+
+
+  it('serves concurrent delivery audio callers from one shared provider response', async () => {
+    const clip = Buffer.from('fixture MP3 response').toString('base64');
+    const request = vi.fn().mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      return Response.json({ audios: [clip] });
+    });
+    const voiceEnv = { SARVAM_API_KEY: 'fixture', SARVAM_VOICE_ENABLED: 'true' };
+    const first = createVoice({ redis, env: voiceEnv, request });
+    const peer = createVoice({ redis, env: voiceEnv, request });
+    const key = [suffix, 1];
+    const result = await Promise.all([first.speak('Four runs.', key), peer.speak('Four runs.', key)]);
+    expect(result).toEqual([clip, clip]);
+    expect(await peer.speak('Four runs.', key)).toBe(clip);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
 
 });

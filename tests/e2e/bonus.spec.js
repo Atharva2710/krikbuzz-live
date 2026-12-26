@@ -96,7 +96,7 @@ test('requests server voice commentary and exposes browser playback controls', a
     json: { audio: 'SUQzBAAAAAAABFRTU0U=' },
   }));
   await page.goto('/');
-  await page.getByRole('button', { name: /Listen to delivery #\d+/ }).click();
+  await page.getByRole('button', { name: /Listen to delivery #\d+/ }).first().click();
   const clip = page.locator('audio[controls]');
   await expect(clip).toHaveAttribute('aria-label', /Commentary for delivery #\d+/);
   await expect(clip).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, AudioLines, Bell, CalendarClock, Gauge, History, LockKeyhole, MessageCircle, Mic, Send, Sparkles, Trophy, X } from 'lucide-react';
+import { ArrowRight, AudioLines, Bell, CalendarClock, Crown, Gauge, History, LockKeyhole, MessageCircle, Mic, Sailboat, Send, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { recordQuestion } from './speech.js';
 import { ballColor, ballMark, inningsName, matchPath, overs, request, valueFor } from './api.js';
 
@@ -8,7 +8,10 @@ export function Notice({ children, error = false }) {
 }
 
 export function TeamBadge({ short, side }) {
-  return <span aria-hidden="true" className={'team-badge team-' + side}>{short?.slice(0, 3) ?? '—'}</span>;
+  const Emblem = side === 0 ? Sailboat : Crown;
+  return <span aria-hidden="true" className={'team-badge team-' + side}>
+    <Emblem size={18} /><span>{short?.slice(0, 3) ?? '—'}</span>
+  </span>;
 }
 
 export function BallPill({ ball }) {
@@ -18,6 +21,13 @@ export function BallPill({ ball }) {
 export function MatchHero({ match, status, frozen, onNotify }) {
   const state = match?.state;
   const teams = state?.teams ?? [];
+  const chasing = state?.innings === 2 && !state.result && state.target;
+  const chase = state?.scorecards?.[1];
+  const remaining = chase ? Math.max(0, state.oversLimit * 6 - chase.legal) : 0;
+  const needed = chasing ? Math.max(0, state.target - (chase?.runs ?? 0)) : 0;
+  const batting = state?.result ? state.scorecards.flatMap(card => card.batters) : [];
+  const highScore = Math.max(0, ...batting.map(player => player.runs));
+  const leaders = batting.filter(player => highScore > 0 && player.runs === highScore);
   return <section className="match-hero" aria-label="Match scoreboard">
     <div className="hero-kicker">
       <span className={status === 'live' && !frozen ? 'live-tag glowing' : 'live-tag'}><span className="pulse-dot" />{frozen ? 'Replay' : status === 'live' ? 'Live now' : status === 'offline' ? 'Offline' : status === 'stale' ? 'Feed delayed' : 'Connecting'}</span>
@@ -34,7 +44,7 @@ export function MatchHero({ match, status, frozen, onNotify }) {
         return <div className={'score-block ' + (current ? 'current-score' : '')} key={index}>
           <TeamBadge short={team?.short} side={index} />
           <div>
-            <div className="score-team">{team?.name ?? 'Waiting for teams'}</div>
+            <div className="score-team">{team?.name ?? 'Waiting for teams'}{current && !state.result && <small>{state.firstBallPending && state.nextOver?.innings !== state.innings ? 'Innings complete' : 'Batting'}</small>}</div>
             <div className="score-value">{card ? card.runs + '/' + card.wickets : '—'}</div>
             <div className="score-overs">{card ? (card.overs ?? overs(card.legal)) + ' overs' : 'Yet to bat'}</div>
           </div>
@@ -44,13 +54,41 @@ export function MatchHero({ match, status, frozen, onNotify }) {
     <div className="hero-facts">
       {state?.result
         ? <span>{state.result}</span>
-        : state?.target
-          ? <span>Target <strong>{state.target}</strong></span>
+        : chasing
+          ? <span>Target <strong>{state.target}</strong> · <strong>{needed} needed</strong> from {remaining} balls{remaining > 0 && <> · RRR <strong>{(needed * 6 / remaining).toFixed(2)}</strong></>}</span>
+          : state?.target
+          ? <span>Innings break · Target <strong>{state.target}</strong></span>
           : <span>{state ? inningsName(state.innings) : 'Waiting for the opening delivery'}</span>}
+      {leaders.length > 0 && <span>Top score <strong>{highScore}</strong> · {leaders.map(player => player.name).join(', ')}</span>}
       {state?.scorecards?.[state.innings - 1] && <span>Run rate <strong>{Number(state.scorecards[state.innings - 1].runRate ?? 0).toFixed(2)}</strong></span>}
       {state?.cycle && <span>Match {state.cycle}</span>}
     </div>
   </section>;
+}
+
+const feedFilters = ['All', 'Highlights', 'Wickets', 'Fours', 'Sixes', 'Overs', 'Innings'];
+
+function ballNotation(ball) {
+  const legalBalls = ball.state?.scorecards?.[ball.innings - 1]?.legal;
+  const inferred = Number.isInteger(legalBalls) ? (ball.legal ? (legalBalls - 1) % 6 + 1 : legalBalls % 6 + 1) : null;
+  const position = ball.ballInOver ?? inferred;
+  return position === null ? 'Over ' + ball.over : `${ball.over - 1}.${position}${ball.legal ? '' : ball.extra === 'wide' ? 'wd' : 'nb'}`;
+}
+
+function matchesFilter(ball, filter) {
+  switch (filter) {
+    case 'Highlights': return ball.wicket || ball.batRuns >= 4 || ball.inningsEnded;
+    case 'Wickets': return ball.wicket;
+    case 'Fours': return ball.batRuns === 4;
+    case 'Sixes': return ball.batRuns === 6;
+    case 'Overs': return ball.overEnded;
+    case 'Innings': return ball.inningsEnded;
+    default: return true;
+  }
+}
+
+function overBalls(balls, latest, over) {
+  return balls.filter(ball => ball.cycle === latest.cycle && ball.innings === latest.innings && ball.over === over);
 }
 
 export function Feed({ balls, status, summary }) {
@@ -58,11 +96,25 @@ export function Feed({ balls, status, summary }) {
   const [action, setAction] = useState('');
   const [notice, setNotice] = useState('');
   const [clip, setClip] = useState(null);
+  const [loading, setLoading] = useState(null);
+  const [voiceFailure, setVoiceFailure] = useState(null);
+  const [filter, setFilter] = useState('All');
+  const [older, setOlder] = useState(null);
+  const audioPlayer = useRef(null);
+  const voiceRequest = useRef(null);
+  const feedHeading = useRef(null);
+
+  useEffect(() => () => voiceRequest.current?.abort(), []);
+  useEffect(() => {
+    if (clip) audioPlayer.current?.play().catch(() => {});
+  }, [clip]);
 
   useEffect(() => {
     const controller = new AbortController();
-    request(matchPath + '/ai/features', { signal: controller.signal }).then(setFeatures).catch(() => {});
-    return () => controller.abort();
+    const refresh = () => request(matchPath + '/ai/features', { signal: controller.signal }).then(setFeatures).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => { controller.abort(); clearInterval(timer); };
   }, []);
 
   async function requestCommentary() {
@@ -79,30 +131,51 @@ export function Feed({ balls, status, summary }) {
   }
 
   async function hearDelivery(seq) {
-    setAction('voice');
-    setNotice('');
+    voiceRequest.current?.abort();
+    audioPlayer.current?.pause();
+    window.speechSynthesis?.cancel();
+    const controller = new AbortController();
+    voiceRequest.current = controller;
+    setLoading(seq);
     setClip(null);
+    setVoiceFailure(null);
     try {
-      const { audio } = await request(matchPath + '/balls/' + seq + '/voice', { method: 'POST' });
-      setClip({ seq, audio });
-    } catch {
-      setNotice('Voice commentary is temporarily unavailable. The delivery remains available in text.');
+      const { audio } = await request(matchPath + '/balls/' + seq + '/voice', { method: 'POST', signal: controller.signal });
+      if (!controller.signal.aborted) setClip({ seq, audio });
+    } catch (error) {
+      if (!controller.signal.aborted) setVoiceFailure({ seq, message: error.message });
     } finally {
-      setAction('');
+      if (voiceRequest.current === controller) setLoading(null);
     }
   }
 
   const latest = balls.at(-1);
-  const recent = balls.slice(-24).reverse();
-  const currentOver = latest ? balls.filter(ball =>
-    ball.cycle === latest.cycle && ball.innings === latest.innings && ball.over === latest.over) : [];
+  const updated = older ? new Map(balls.map(ball => [ball.seq, ball])) : null;
+  const visible = older ? older.balls.map(ball => updated.get(ball.seq) ?? ball) : balls;
+  const olderHead = older?.head;
+  const recent = visible.filter(ball => matchesFilter(ball, filter)).slice(-24).reverse();
+  const tracked = latest ? [latest.over, latest.over - 1].map(over => overBalls(balls, latest, over)).filter(group => group.length) : [];
+  const budgetPaused = ['exhausted', 'unavailable'].includes(features.budget);
+  const pending = ball => !budgetPaused && !ball.commentaryFailed && features.continuousSince &&
+    Date.parse(ball.createdAt) >= Date.parse(features.continuousSince) && Date.now() - Date.parse(ball.createdAt) < 5 * 60_000;
   return <>
     <section className="panel over-panel" aria-labelledby="recent-heading">
-      <div>
-        <p className="eyebrow">BALL TRACKER</p>
-        <h2 id="recent-heading">{latest ? 'Over ' + latest.over : 'Latest over'}</h2>
-      </div>
-      <div className="pill-row">{currentOver.length ? currentOver.map(ball => <BallPill key={ball.seq} ball={ball} />) : <span className="muted">Awaiting a delivery</span>}</div>
+      <h2 id="recent-heading">Ball tracker</h2>
+      <div className="overs-grid">{tracked.length ? tracked.map((group, index) => {
+        const last = group.at(-1);
+        const card = last.state?.scorecards?.[last.innings - 1];
+        const wickets = card?.bowling?.[last.over - 1]?.wickets ?? group.filter(ball => ball.wicket).length;
+        const legalLeft = last.inningsEnded || last.overEnded ? 0 : Math.max(0, 6 - (last.state?.scorecards?.[last.innings - 1]?.legal ?? 0) % 6);
+        const runs = last.settledRuns ?? last.state?.scorecards?.[last.innings - 1]?.overRuns;
+        return <div className="tracked-over" key={last.over}>
+          <div><strong>Over {last.over}</strong><span>{runs ?? group.reduce((total, ball) => total + ball.runs, 0)} runs · {wickets} wkts</span></div>
+          <div className="pill-row">
+            {group.map(ball => <BallPill key={ball.seq} ball={ball} />)}
+            {index === 0 && status !== 'replay' && Array.from({ length: legalLeft }, (_, position) =>
+              <span key={position} className="ball-pill empty-ball" aria-label="Legal ball remaining">·</span>)}
+          </div>
+        </div>;
+      }) : <span className="muted">Awaiting a delivery</span>}</div>
     </section>
     {summary?.highlights?.length > 0 && <section className="panel summary-panel" aria-labelledby="summary-heading">
       <div className="section-title"><Sparkles size={19} /><h2 id="summary-heading">{inningsName(summary.innings)} highlights</h2></div>
@@ -111,22 +184,42 @@ export function Feed({ balls, status, summary }) {
     </section>}
     <section className="panel feed-panel" aria-labelledby="commentary-heading">
       <header className="section-head">
-        <div className="section-title"><span className="tile-icon"><AudioLines size={20} /></span><div><h2 id="commentary-heading">Ball-by-ball</h2><p className="muted">Commentary and key moments</p></div></div>
+        <div className="section-title"><span className="tile-icon"><AudioLines size={20} /></span><div><h2 id="commentary-heading" ref={feedHeading} tabIndex={-1}>Ball-by-ball</h2></div></div>
         <span className="soft-tag">{status === 'live' ? 'Live feed' : 'Saved feed'}</span>
       </header>
       {status === 'live' && features.demand && <button type="button" className="question-chip" disabled={Boolean(action)} onClick={requestCommentary}>Request AI commentary</button>}
-      {latest && status !== 'offline' && features.voice && <button type="button" className="question-chip" disabled={Boolean(action)} onClick={() => hearDelivery(latest.seq)}>Listen to delivery #{latest.seq}</button>}
-      {clip && <audio controls aria-label={'Commentary for delivery #' + clip.seq} src={'data:audio/mpeg;base64,' + clip.audio} />}
+      <div className="feed-filters" aria-label="Commentary filters">
+        {feedFilters.map(item => <button key={item} type="button" className="question-chip"
+          aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}
+      </div>
+      {olderHead !== undefined && latest && latest.seq > olderHead && <button type="button" className="text-button"
+        onClick={() => { setOlder(null); feedHeading.current?.focus(); }}>
+        Back to live · {latest.seq - olderHead} new {latest.seq - olderHead === 1 ? 'delivery' : 'deliveries'}
+      </button>}
+      {budgetPaused && <Notice>AI generation is paused. Verified match data remains live.</Notice>}
       {notice && <Notice>{notice}</Notice>}
-      {!recent.length && <Notice>Commentary will appear after the first delivery.</Notice>}
-      <ol className="commentary-list">
-        {recent.map(ball => <li className="commentary-row" key={ball.seq}>
-          <div className="ball-index"><span>#{ball.seq}</span><BallPill ball={ball} /></div>
+      {!recent.length && <Notice>{latest ? 'No recent deliveries match this filter.' : 'Commentary will appear after the first delivery.'}</Notice>}
+      <ol className="commentary-list" tabIndex={0} aria-label="Recent deliveries" onScroll={event => {
+        if (event.currentTarget.scrollTop > 60 && latest) setOlder(current => current ?? { head: latest.seq, balls });
+        else if (event.currentTarget.scrollTop < 10) setOlder(null);
+      }}>
+        {recent.map(ball => <li className={'commentary-row ' + (ball.wicket ? 'wicket-row' : ball.batRuns >= 4 ? 'boundary-row' : '')} key={ball.seq}>
+          <div className="ball-index"><span>{ballNotation(ball)}</span><BallPill ball={ball} /></div>
           <div className="commentary-text">
-            <div className="commentary-top"><strong>{ball.striker ?? 'Batter'}{ball.bowler ? ' · ' + ball.bowler : ''}</strong><span>Over {ball.over} · {inningsName(ball.innings)}</span></div>
+            {(ball.overEnded || ball.inningsEnded) && <div className="over-summary">
+              <strong>{ball.inningsEnded ? 'Innings complete' : 'End of over ' + ball.over}</strong> · {ball.settledRuns} runs in the over
+            </div>}
+            <div className="commentary-top"><strong>{ball.bowler ?? 'Bowler'} to {ball.striker ?? 'batter'}</strong><span>{inningsName(ball.innings)}</span></div>
             <p>{ball.commentary ?? ball.label ?? ('Runs on delivery: ' + (ball.runs ?? 0))}</p>
-            {ball.commentary && <small>{ball.commentarySource === 'ai' ? 'AI commentary' : 'Match data'}</small>}
+            <small>{ball.commentarySource === 'ai' ? 'AI commentary' : pending(ball) ? 'Match data · AI pending' : 'Match data'}</small>
+            {clip?.seq === ball.seq && <audio controls ref={audioPlayer} onPlay={() => window.speechSynthesis?.cancel()} aria-label={'Commentary for delivery #' + ball.seq} src={'data:audio/mpeg;base64,' + clip.audio} />}
+            {voiceFailure?.seq === ball.seq && <small role="status">{voiceFailure.message}</small>}
           </div>
+          {status !== 'offline' && features.voice && clip?.seq !== ball.seq && <button type="button" className="icon-button delivery-voice"
+            aria-label={(voiceFailure?.seq === ball.seq ? 'Retry audio for delivery #' : 'Listen to delivery #') + ball.seq}
+            title="Listen to this delivery" disabled={loading === ball.seq} onClick={() => hearDelivery(ball.seq)}>
+            {loading === ball.seq ? <span role="status">…</span> : <Volume2 size={19} />}
+          </button>}
         </li>)}
       </ol>
     </section>
@@ -163,7 +256,7 @@ function upcomingOver(state) {
   return { cycle: state.cycle + 1, innings: 1, over: 1 };
 }
 
-export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts, expanded = false }) {
+export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts, expanded = false, replay = false }) {
   const [bucket, setBucket] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -200,7 +293,7 @@ export function PredictionCard({ auth, onAuth, state, receipts, refreshReceipts,
 
   return <section className={'panel feature-panel ' + (expanded ? 'expanded' : '')} aria-labelledby="prediction-heading">
     <div className="section-title"><span className="tile-icon amber-icon"><Trophy size={19} /></span><div><h2 id="prediction-heading">Over predictor</h2><p className="muted">Call the run total</p></div></div>
-    {over && <div className="prediction-over"><strong>Over {over.over}</strong><span>{inningsName(over.innings)} · Match {over.cycle}</span></div>}
+    {over && <div className="prediction-over"><strong>Over {over.over}</strong><span>{replay && 'Live · '}{inningsName(over.innings)} · {over.cycle !== state?.cycle ? 'Upcoming match ' : 'Match '}{over.cycle}</span></div>}
     {!over && <Notice>Waiting for the next over.</Notice>}
     {activeReceipt && <p className="receipt-status"><LockKeyhole size={15} /> Your pick: {activeReceipt.bucket} runs</p>}
     {canPredict && <form onSubmit={submit}>
@@ -336,6 +429,14 @@ export function AskCard({ auth, onOpenEvidence }) {
     {error && <Notice error>{error}</Notice>}
     {response && <div className="answer" role="status">
       <p>{response.answer}</p>
+      {window.speechSynthesis && window.SpeechSynthesisUtterance && <button className="text-button" type="button"
+        onClick={() => {
+          document.querySelectorAll('audio').forEach(player => player.pause());
+          window.speechSynthesis.cancel();
+          const answer = new SpeechSynthesisUtterance(response.answer);
+          answer.lang = 'en-IN';
+          window.speechSynthesis.speak(answer);
+        }}><Volume2 size={16} /> Listen to answer</button>}
       <small>{response.source === 'ai' ? 'AI answer' : response.source === 'unsupported' ? 'Unsupported question' : 'Match data answer'}{response.seq ? ' · Delivery #' + response.seq : ''}</small>
       {Array.isArray(response.evidence) && <ul>{response.evidence.slice(0, 5).map((item, index) =>
         <li key={index}>{Number.isSafeInteger(item?.seq) && item.seq > 0

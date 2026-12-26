@@ -5,7 +5,7 @@ import pg from 'pg';
 import { createDelivery, readBalls } from '../../apps/api/store.js';
 import { deliveryFact } from '../../apps/worker/facts.js';
 import { createProvider } from '../../apps/worker/provider.js';
-import { enrichBatch } from '../../apps/worker/index.js';
+import { enrichBatch, selectCommentary } from '../../apps/worker/index.js';
 
 assert.equal(process.env.SARVAM_BENCHMARK, '1', 'Explicitly enable the metered benchmark.');
 assert(process.env.SARVAM_API_KEY?.trim(), 'Configure SARVAM_API_KEY privately.');
@@ -79,8 +79,8 @@ try {
   for (const desired of [40, 40, 20]) assert.equal(await enrichBatch(pool, provider, 40), desired);
   const balls = await readBalls(pool, 'demo', 0);
   const enriched = balls.filter(ball => ball.commentarySource === 'ai');
-  const accurate = enriched.filter(ball => ball.commentary.endsWith(deliveryFact(ball)));
-  const prefixes = new Set(enriched.map(ball => ball.commentary.slice(0, -deliveryFact(ball).length).trim()));
+  const accurate = enriched.filter(ball => [0, 1, 2].some(choice => selectCommentary(ball, choice) === ball.commentary));
+  const prefixes = new Set(enriched.map(ball => ball.commentary.split(deliveryFact(ball), 1)[0].trim()));
   const { rows: summaries } = await pool.query('SELECT highlights,source,end_seq FROM innings_summaries ORDER BY end_seq');
   assert.equal(enriched.length, 100);
   assert.equal(accurate.length, 100);

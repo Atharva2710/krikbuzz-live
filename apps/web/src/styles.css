@@ -216,3 +216,48 @@ dialog h2 { font-size: 1.3rem; padding-right: 31px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+.main-content.pointer-return:focus { outline: none; }
+.match-hero h1 { margin-block: 9px 12px; font-size: clamp(1.4rem, 3.2vw, 2.2rem); }
+.score-team small { display: block; color: #e3d9ff; font-size: .69rem; margin-top: 2px; }
+.live-players { margin-top: 12px; }
+.players-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; margin-bottom: 10px; }
+.players-header h2, .over-panel h2 { font-size: 1.05rem; margin: 0; }
+.players-header > span, .last-wicket { font-size: .8rem; color: var(--muted); }
+.player-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.player-card { display: flex; gap: 9px; align-items: center; padding: 8px; border-radius: 10px; background: #f7f4ff; }
+.player-portrait { display: block; flex: 0 0 45px; width: 45px; height: 45px; border-radius: 9px; background: #554864 url('/player-portraits.jpg') no-repeat; background-size: 400% 600%; }
+.player-card h3, .player-card p { margin: 1px 0; }
+.player-card h3 { font-size: .9rem; overflow-wrap: anywhere; }
+.player-card p { font-size: .82rem; }
+.player-role, .player-card .player-detail { color: var(--muted); font-size: .73rem; }
+.last-wicket { margin: 9px 0 0; }
+.overs-grid, .tracked-over { min-width: 0; }
+.overs-grid { display: grid; gap: 8px; flex: 1 1 350px; }
+.tracked-over { padding: 6px 0; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.tracked-over > div:first-child { display: flex; gap: 8px; align-items: baseline; font-size: .79rem; }
+.tracked-over > div:first-child > span { color: var(--muted); }
+.empty-ball { color: var(--muted); background: #f6f4fb; border: 1px dashed #a49ab9; }
+.feed-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.feed-filters .question-chip[aria-pressed=true] { background: #5839bb; border-color: #5839bb; color: #fff; }
+.commentary-list { max-height: 34rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.commentary-row { grid-template-columns: 46px minmax(0, 1fr) auto; padding-inline: 3px; }
+.over-summary { color: #503891; font-size: .8rem; margin-bottom: 5px; }
+.wicket-row { background: #fff3f5; }
+.boundary-row { background: #f5f1ff; }
+.delivery-voice { align-self: start; min-width: 34px; min-height: 34px; }
+.commentary-text audio { display: block; width: min(100%, 330px); margin: 4px 0; }
+.commentary-text small { display: block; }
+
+@media (max-width: 560px) {
+  .player-grid { grid-template-columns: 1fr 1fr; }
+  .player-card:last-child { grid-column: 1 / -1; }
+  .player-card { gap: 6px; }
+  .player-portrait { flex-basis: 34px; width: 34px; height: 34px; }
+}
+.team-badge { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; }
+.team-badge span { font-size: .64rem; line-height: 1; }
+.ball-pill.maximum { color: #413078; background: #ebddff; }
+.ball-pill.wide { color: #6e4706; background: #fff1cf; }
+.ball-pill.no-ball { color: #872d20; background: #ffebe2; }
+.ball-pill.dot { color: #51536a; background: #eeeef4; }
