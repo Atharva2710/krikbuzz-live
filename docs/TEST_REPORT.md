@@ -4,7 +4,7 @@
 
 The two-replica local load, replica shutdown and backup restore measurements are recorded in [Release rehearsal](RELEASE_REHEARSAL.md).
 
-Local verification on December 25, 2026 IST used Node 26, Docker 28, PostgreSQL 17 and Redis 7. The packaged app used Node 24 and Nginx. Production and live provider evidence are pending.
+Local verification on December 25, 2026 IST used Node 26, Docker 28, PostgreSQL 17 and Redis 7. The packaged app used Node 24 and Nginx. Production and live provider results appear in the [public verification section](#public-production-verification).
 
 | Check | Result |
 | --- | --- |
@@ -41,7 +41,7 @@ Independent QA observed five failing scenarios on baseline, four in the initial 
 
 ## Browser reconnect correction
 
-The desktop baseline replayed persisted deliveries but failed to show a recap when the reconnect HTTP head lookup was blocked. The corrected packaged stack passed six browser checks in 17.5 seconds. Desktop and Pixel 7 profiles each verified a persisted, contiguous reconnect and recap with exact statistics, legacy WebSocket frames, and recovery from a held initial request. The independent reviewer also exercised a transient head lookup failure and stale socket callbacks with controlled fixtures. Public-network evidence is pending.
+The desktop baseline replayed persisted deliveries but failed to show a recap when the reconnect HTTP head lookup was blocked. The corrected packaged stack passed six browser checks in 17.5 seconds. Desktop and Pixel 7 profiles each verified a persisted, contiguous reconnect and recap with exact statistics, legacy WebSocket frames, and recovery from a held initial request. The independent reviewer also exercised a transient head lookup failure and stale socket callbacks with controlled fixtures. Public-network measurements followed in the [public verification run](#public-production-verification).
 
 ## AI scheduler recovery correction
 
