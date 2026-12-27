@@ -91,6 +91,10 @@ export function mountRoutes(app, { pool, redis, env }) {
   const ai = createAI({ pool, redis, env })
   const vapid = readVapidDetails(env)
   const auth = authRoutes(app, pool, env.JWT_SECRET, rateLimit(redis, req => `auth:${req.ip}`, 60_000, 20))
+  app.get('/api/admin/ai/usage', auth, async (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' })
+    res.json(await ai.budgetUsage())
+  })
   const router = express.Router()
   app.use('/api/matches', router)
   router.get('/', async (_req, res) => {
@@ -205,7 +209,10 @@ export function mountRoutes(app, { pool, redis, env }) {
 
   router.get('/:id/ai/features', async (_req, res) => {
     const budget = await Promise.resolve().then(ai.budgetStatus).catch(() => 'unavailable')
-    res.json({ ...ai.features, budget })
+    res.json({
+      ...ai.features,
+      ...(budget === 'rates_expired' ? { budget: 'unavailable', budgetReason: 'rates_expired' } : { budget }),
+    })
   })
   router.post('/:id/ai/commentary', rateLimit(redis, req => `commentary:${req.ip}`, 60_000, 2), async (_req, res) => {
     const accepted = await ai.requestCommentary().catch(() => false)

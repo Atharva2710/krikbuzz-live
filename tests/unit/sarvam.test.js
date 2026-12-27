@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { createBudget } from '../../apps/worker/budget.js';
 import { createProvider } from '../../apps/worker/provider.js';
 import { createAI } from '../../apps/api/ai.js';
 import { createVoice } from '../../apps/api/voice.js';
@@ -97,4 +98,20 @@ it('asks Sarvam to enforce the exact batch schema when one is supplied', async (
   expect(JSON.parse(request.mock.calls[0][1].body).response_format).toEqual({
     type: 'json_schema', json_schema: { name: 'match_enrichment', strict: true, schema },
   });
+});
+
+it('requires both the campaign and pricing cutoffs before production Sarvam can spend', async () => {
+  const pool = { query: vi.fn().mockResolvedValue({ rows: [{ spent: 0 }] }) };
+  const production = {
+    ...env, NODE_ENV: 'production', AI_BUDGET_SCOPE: 'production-fixture', AI_BUDGET_RUPEES: '600',
+    AI_BUDGET_EXPIRES_AT: '2027-02-01T00:00:00+05:30',
+    AI_BUDGET_RATES_VALID_UNTIL: '2027-01-01T00:00:00+05:30',
+  };
+  for (const setting of ['AI_BUDGET_EXPIRES_AT', 'AI_BUDGET_RATES_VALID_UNTIL']) {
+    const budget = createBudget(pool, { ...production, [setting]: '' });
+    expect(await budget.status()).toBe('unavailable');
+    await expect(budget.reserve('ask', 1)).rejects.toThrow('configuration is invalid');
+  }
+  expect(pool.query).not.toHaveBeenCalled();
+  expect(await createBudget(pool, production).status()).toBe('available');
 });
