@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { Pool } from 'pg';
+import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../apps/api/app.js';
+import { mountRoutes } from '../../apps/api/routes.js';
 import { applyDelivery, initialState } from '../../apps/api/cricket.js';
 import { createDelivery, readBalls } from '../../apps/api/store.js';
 
@@ -92,4 +95,77 @@ describe.runIf(Boolean(database))('persistent cricket transaction boundaries', (
     const { rows: events } = await pool.query("SELECT event->>'type' AS type, (event->>'seq')::int AS seq FROM outbox ORDER BY id");
     expect(events).toEqual([{ type: 'leaderboard', seq: 31 }, { type: 'ball', seq: 31 }, { type: 'ball', seq: 32 }]);
   });
+
+  it('pages historical cycles and distinguishes full overs, partial innings endings and repeated ball numbers', async () => {
+    let state = initialState();
+    const rows = [];
+    const add = (outcome, legacy = false) => {
+      const data = applyDelivery(state, outcome);
+      state = data.state;
+      if (legacy) delete data.ballInOver;
+      const seq = rows.length + 1;
+      rows.push({ seq, data, created_at: new Date(Date.UTC(2026, 11, 27, 9, 0, seq)).toISOString() });
+    };
+    add({ extra: 'wide', extraRuns: 1 }, true);
+    add({ batRuns: 0 }, true);
+    for (let i = 1; i < 30; i++) add({ batRuns: 0 });
+    add({ extra: 'no-ball', extraRuns: 2 });
+    add({ batRuns: 4 });
+    await pool.query(`
+      INSERT INTO balls(match_id,seq,data,created_at)
+      SELECT 'demo', seq, data, created_at
+      FROM jsonb_to_recordset($1::jsonb) AS delivery(seq bigint,data jsonb,created_at timestamptz)
+    `, [JSON.stringify(rows)]);
+
+    const app = createApp();
+    mountRoutes(app, { pool, redis: {}, env: {} });
+    const api = request(app);
+    const path = '/api/matches/demo/history';
+    const newest = await api.get(path).query({ limit: 1 }).expect(200);
+    expect(newest.body).toMatchObject({
+      cycles: [{ cycle: 2, status: 'in_progress', startedAt: rows[32].created_at, endedAt: null, firstSeq: 33, lastSeq: 33 }],
+      nextBefore: 2,
+    });
+    const older = await api.get(path).query({ before: newest.body.nextBefore, limit: 1 }).expect(200);
+    expect(older.body).toMatchObject({
+      cycles: [{
+        cycle: 1, status: 'completed', startedAt: rows[0].created_at, endedAt: rows[31].created_at,
+        firstSeq: 1, lastSeq: 32, result: 'Jaipur Royals won by 10 wickets', oversLimit: 5,
+        teams: [{ name: 'Mumbai Mariners', short: 'MUM' }, { name: 'Jaipur Royals', short: 'JAI' }],
+      }],
+      nextBefore: null,
+    });
+    await api.get(path).query({ before: 1 }).expect(200, { cycles: [], nextBefore: null });
+    const detail = await api.get(path + '/1').expect(200);
+    expect(detail.body.match).toEqual(older.body.cycles[0]);
+    expect(detail.body.matchInfo).toMatchObject({ simulated: true, oversPerInnings: 5 });
+    expect(detail.body.matchInfo.teams[0].players).toHaveLength(11);
+    expect(detail.body.matchInfo).not.toHaveProperty('venue');
+    expect(detail.body.matchInfo).not.toHaveProperty('toss');
+    expect(detail.body.innings[0].overs[0]).toEqual({
+      over: 1, firstSeq: 1, lastSeq: 7, deliveryCount: 7, overEnded: true, inningsEnded: false,
+    });
+    expect(detail.body.innings[1].overs[0]).toEqual({
+      over: 1, firstSeq: 32, lastSeq: 32, deliveryCount: 1, overEnded: false, inningsEnded: true,
+    });
+
+    const over = path + '/1/innings/1/overs/1';
+    const deliveries = await api.get(over).query({ limit: 2 }).expect(200);
+    expect(deliveries.body).toMatchObject({
+      deliveries: [
+        { seq: 1, ballInOver: 1, legal: false, extra: 'wide', label: 'Wd' },
+        { seq: 2, ballInOver: 1, legal: true, extra: null },
+      ],
+      nextAfter: 2,
+    });
+    const remaining = await api.get(over).query({ after: 2 }).expect(200);
+    expect(remaining.body.deliveries.map(ball => ball.seq)).toEqual([3, 4, 5, 6, 7]);
+    expect(remaining.body.nextAfter).toBeNull();
+    await api.get(over).query({ after: 7 }).expect(200, { deliveries: [], nextAfter: null });
+    await api.get(path + '/1/innings/2/overs/2').expect(404);
+    await api.get(path + '/99').expect(404);
+    const snapshot = await api.get('/api/matches/demo/snapshot').query({ seq: 32 }).expect(200);
+    expect(snapshot.body.ball).toMatchObject({ seq: 32, extra: 'no-ball', inningsEnded: true });
+  });
+
 });

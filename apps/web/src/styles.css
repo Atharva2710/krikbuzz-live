@@ -261,3 +261,16 @@ dialog h2 { font-size: 1.3rem; padding-right: 31px; }
 .ball-pill.wide { color: #6e4706; background: #fff1cf; }
 .ball-pill.no-ball { color: #872d20; background: #ffebe2; }
 .ball-pill.dot { color: #51536a; background: #eeeef4; }
+
+.history-fields, .playing-elevens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.history-fields label { display: grid; gap: 4px; font-size: .83rem; font-weight: 700; min-width: 0; }
+.history-fields select { width: 100%; min-width: 0; border: 1px solid #c8c1d8; border-radius: 8px; padding: 8px; background: #fff; color: #292443; font: inherit; }
+.history-diagnostics > summary { cursor: pointer; color: #503891; padding: 6px 10px; }
+.playing-elevens h4, .playing-elevens li { display: flex; gap: 7px; align-items: center; }
+.playing-elevens h4 { margin: 5px 0 8px; }
+.playing-elevens ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.playing-elevens .player-portrait { flex-basis: 28px; width: 28px; height: 28px; border-radius: 6px; }
+.over-summary { background: #f5f0ff; padding: 8px; border-radius: 8px; }
+.over-summary-score, .over-summary-figures { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 4px 0; }
+.over-summary-figures dd { margin: 0; font-weight: 650; }
+.over-summary .ball-pill { min-width: 24px; min-height: 24px; }

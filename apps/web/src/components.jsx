@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, AudioLines, Bell, CalendarClock, Crown, Gauge, History, LockKeyhole, MessageCircle, Mic, Sailboat, Send, Sparkles, Trophy, Volume2, X } from 'lucide-react';
+import { ArrowRight, AudioLines, Bell, CalendarClock, Crown, Gauge, LockKeyhole, MessageCircle, Mic, Sailboat, Send, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { recordQuestion } from './speech.js';
-import { ballColor, ballMark, inningsName, matchPath, overs, request, valueFor } from './api.js';
+import { ballColor, ballMark, ballNotation, inningsName, matchPath, overs, request, valueFor } from './api.js';
 
 export function Notice({ children, error = false }) {
   return <p className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</p>;
@@ -68,13 +68,6 @@ export function MatchHero({ match, status, frozen, onNotify }) {
 
 const feedFilters = ['All', 'Highlights', 'Wickets', 'Fours', 'Sixes', 'Overs', 'Innings'];
 
-function ballNotation(ball) {
-  const legalBalls = ball.state?.scorecards?.[ball.innings - 1]?.legal;
-  const inferred = Number.isInteger(legalBalls) ? (ball.legal ? (legalBalls - 1) % 6 + 1 : legalBalls % 6 + 1) : null;
-  const position = ball.ballInOver ?? inferred;
-  return position === null ? 'Over ' + ball.over : `${ball.over - 1}.${position}${ball.legal ? '' : ball.extra === 'wide' ? 'wd' : 'nb'}`;
-}
-
 function matchesFilter(ball, filter) {
   switch (filter) {
     case 'Highlights': return ball.wicket || ball.batRuns >= 4 || ball.inningsEnded;
@@ -89,6 +82,28 @@ function matchesFilter(ball, filter) {
 
 function overBalls(balls, latest, over) {
   return balls.filter(ball => ball.cycle === latest.cycle && ball.innings === latest.innings && ball.over === over);
+}
+
+function OverSummary({ ball, deliveries }) {
+  const card = ball.state?.scorecards?.[ball.innings - 1];
+  if (!card) return null;
+  const team = ball.state.teams[ball.innings - 1];
+  const figures = card.bowling?.[ball.over - 1];
+  const batters = ball.inningsEnded
+    ? [ball.striker, ball.nonStriker].map(name => card.batters.find(player => player.name === name))
+    : [card.batters[card.strikerIndex], card.batters[card.nonStrikerIndex]];
+  return <div className="over-summary">
+    <strong>{ball.overEnded ? 'End of over ' + ball.over : 'Innings ends in over ' + ball.over} · {inningsName(ball.innings)}</strong>
+    <div className="over-summary-score"><b>{team?.short} {card.runs}/{card.wickets}</b><span>{ball.settledRuns} runs · {figures?.wickets ?? 0} wickets</span></div>
+    {!deliveries[0]?.firstInOver && <small>Available deliveries</small>}
+    <div className="pill-row" aria-label={deliveries[0]?.firstInOver ? 'Over outcomes' : 'Available over outcomes'}>
+      {deliveries.map(delivery => <BallPill key={delivery.seq} ball={delivery} />)}
+    </div>
+    <dl className="over-summary-figures">
+      {batters.filter(Boolean).map(batter => <div key={batter.name}><dt>{batter.name}</dt><dd>{batter.runs} ({batter.balls} balls)</dd></div>)}
+      {figures && <div><dt>{figures.name}</dt><dd>{figures.wickets}/{figures.runs} ({overs(figures.legal)} overs)</dd></div>}
+    </dl>
+  </div>;
 }
 
 export function Feed({ balls, status, summary }) {
@@ -206,9 +221,7 @@ export function Feed({ balls, status, summary }) {
         {recent.map(ball => <li className={'commentary-row ' + (ball.wicket ? 'wicket-row' : ball.batRuns >= 4 ? 'boundary-row' : '')} key={ball.seq}>
           <div className="ball-index"><span>{ballNotation(ball)}</span><BallPill ball={ball} /></div>
           <div className="commentary-text">
-            {(ball.overEnded || ball.inningsEnded) && <div className="over-summary">
-              <strong>{ball.inningsEnded ? 'Innings complete' : 'End of over ' + ball.over}</strong> · {ball.settledRuns} runs in the over
-            </div>}
+            {(ball.overEnded || ball.inningsEnded) && <OverSummary ball={ball} deliveries={overBalls(visible, ball, ball.over)} />}
             <div className="commentary-top"><strong>{ball.bowler ?? 'Bowler'} to {ball.striker ?? 'batter'}</strong><span>{inningsName(ball.innings)}</span></div>
             <p>{ball.commentary ?? ball.label ?? ('Runs on delivery: ' + (ball.runs ?? 0))}</p>
             <small>{ball.commentarySource === 'ai' ? 'AI commentary' : pending(ball) ? 'Match data · AI pending' : 'Match data'}</small>
@@ -495,11 +508,8 @@ export function Chat({ auth, onAuth, messages, refresh, online }) {
   </section>;
 }
 
-export function MatchTools({ match, frozen, openSnapshot, metrics, status }) {
-  const [seq, setSeq] = useState('');
+export function ConnectionHealth({ match, metrics, status }) {
   const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const [loadingMetrics, setLoadingMetrics] = useState(false);
   const synchronizedAt = typeof metrics.lastSync === 'number' ? new Date(metrics.lastSync) : null;
   const hasSyncTime = synchronizedAt && Number.isFinite(synchronizedAt.getTime());
@@ -522,38 +532,7 @@ export function MatchTools({ match, frozen, openSnapshot, metrics, status }) {
     return () => { disposed = true; clearInterval(timer); };
   }, []);
 
-  async function move(target) {
-    if (!target || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const ball = await openSnapshot(target);
-      if (ball) setSeq(String(ball.seq));
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <div className="tools-stack">
-    <section className="panel" aria-labelledby="history-heading">
-      <div className="section-title"><span className="tile-icon"><History size={20} /></span><div><h2 id="history-heading">Match Time Machine</h2><p className="muted">Open the scorecard as it stood after a specific delivery.</p></div></div>
-      <form className="input-row" onSubmit={event => { event.preventDefault(); move(seq); }}>
-        <label className="sr-only" htmlFor="delivery-seq">Delivery sequence</label>
-        <input id="delivery-seq" type="number" min="1" max={match?.lastSeq || undefined} value={seq} placeholder="Delivery number" onChange={event => setSeq(event.target.value)} required />
-        <button className="primary-button" disabled={busy}>{busy ? 'Loading…' : 'Open snapshot'}</button>
-      </form>
-      {match?.lastSeq > 0 && <p className="muted">Delivery numbers 1–{match.lastSeq}</p>}
-      {error && <Notice error>{error}</Notice>}
-      {frozen && <>
-        <div className="question-chips" role="group" aria-label="Historical delivery navigation">
-          <button type="button" className="question-chip" disabled={busy || frozen.seq <= 1} onClick={() => move(frozen.seq - 1)}>Previous delivery</button>
-          <button type="button" className="question-chip" disabled={busy || frozen.seq >= match?.lastSeq} onClick={() => move(frozen.seq + 1)}>Next delivery</button>
-        </div>
-        <Scorecard state={frozen.state} />
-      </>}
-    </section>
+  return (
     <section className="panel" aria-labelledby="reliability-heading">
       <div className="section-title"><span className="tile-icon"><Gauge size={20} /></span><div><h2 id="reliability-heading">Connection health</h2><p className="muted">{loadingMetrics && !result ? 'Checking stream health…' : 'Browser and server measurements'}</p></div></div>
       <dl className="metrics">
@@ -568,7 +547,7 @@ export function MatchTools({ match, frozen, openSnapshot, metrics, status }) {
       </dl>
       {!result && !loadingMetrics && <Notice>Server health metrics are temporarily unavailable.</Notice>}
     </section>
-  </div>;
+  );
 }
 
 export function AuthDialog({ open, onClose, onSuccess }) {

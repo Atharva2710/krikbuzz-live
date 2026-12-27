@@ -224,6 +224,7 @@ test('replays beyond the recent-history window after loading a cached score', as
   expect(cursors).toEqual(['1']);
   expect(truncatedRead).toBe(false);
 
+  await page.getByText('Connection diagnostics', { exact: true }).click();
   const health = page.getByRole('region', { name: 'Connection health' });
   await expect(health.locator('div').filter({ has: page.getByText('Last delivery', { exact: true }) }).locator('dd')).toHaveText('43');
   await expect(health.locator('div').filter({ has: page.getByText('Missed deliveries recovered', { exact: true }) }).locator('dd')).toHaveText('41');

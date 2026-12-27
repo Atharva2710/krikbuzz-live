@@ -1,20 +1,22 @@
+import { MatchHistory, MatchInfo } from './MatchHistory.jsx';
 import { LivePlayers } from './LivePlayers.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, Bell, ChevronRight, Clock3, Download, History, ListOrdered, LogIn, LogOut, MessageCircle, Radio, Sparkles, Trophy, WifiOff, X } from 'lucide-react';
+import { Activity, ArrowRight, Bell, ChevronRight, Clock3, Download, History, Info, ListOrdered, LogIn, LogOut, MessageCircle, Radio, Sparkles, Trophy, WifiOff, X } from 'lucide-react';
 import { loadSnapshot, matchPath, readStorage, request, writeStorage } from './api.js';
-import { AskCard, AuthDialog, Chat, Feed, Leaderboard, MatchHero, MatchTools, PredictionCard, Scorecard } from './components.jsx';
+import { AskCard, AuthDialog, Chat, Feed, Leaderboard, MatchHero, ConnectionHealth, PredictionCard, Scorecard } from './components.jsx';
 import { useMatch } from './useMatch.js';
 import './styles.css';
 
 const navigation = [
   { key: 'live', label: 'Live feed', icon: Radio },
   { key: 'scorecard', label: 'Scorecard', icon: ListOrdered },
+  { key: 'info', label: 'Match Info', icon: Info },
   { key: 'predictions', label: 'Predictions', icon: Trophy },
   { key: 'ask', label: 'Ask', icon: Sparkles },
   { key: 'leaderboard', label: 'Leaderboard', icon: Activity },
   { key: 'chat', label: 'Fan chat', icon: MessageCircle },
-  { key: 'tools', label: 'Match tools', icon: History },
+  { key: 'tools', label: 'Time Machine', icon: History },
 ];
 const accountKey = 'krikbuzz-account-v1';
 
@@ -283,11 +285,17 @@ function App() {
         <div className="main-column">
           {tab === 'live' && <Feed balls={frozen ? [frozen] : balls} status={frozen ? 'replay' : status} summary={frozen ? null : summary?.cycle === currentCycle ? summary : storedSummary?.cycle === currentCycle ? storedSummary : null} />}
           {tab === 'scorecard' && <Scorecard state={shownMatch?.state} />}
+          {tab === 'info' && <MatchInfo state={shownMatch?.state} />}
           {tab === 'ask' && <AskCard auth={auth} onOpenEvidence={seq => openSnapshot(seq, true)} />}
           {tab === 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} expanded />}
           {tab === 'leaderboard' && <Leaderboard rows={leaderboard} error={leaderboardError} />}
           {tab === 'chat' && <Chat auth={auth} onAuth={() => setAuthOpen(true)} messages={messages} refresh={refreshChat} online={status === 'live'} />}
-          {tab === 'tools' && <MatchTools match={match} frozen={frozen} openSnapshot={openSnapshot} metrics={metrics} status={status} />}
+          {tab === 'tools' && <div className="tools-stack">
+            <MatchHistory match={match} frozen={frozen} openSnapshot={openSnapshot} />
+            <details className="history-diagnostics"><summary>Connection diagnostics</summary>
+              <ConnectionHealth match={match} metrics={metrics} status={status} />
+            </details>
+          </div>}
         </div>
         <aside className="side-column" aria-label="Fan activities">
           {tab !== 'predictions' && <PredictionCard key={auth?.user?.id ?? 'anon'} {...predictionProps} />}

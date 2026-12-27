@@ -1,7 +1,7 @@
 import React from 'react';
 import { overs } from './api.js';
 
-function Portrait({ team, index, name }) {
+export function PlayerPortrait({ team, index, name }) {
   const tile = index + team * 12;
   return <span className="player-portrait" aria-hidden="true" style={{
     backgroundPosition: `${tile % 4 * 100 / 3}% ${Math.floor(tile / 4) * 20}%`,
@@ -30,7 +30,7 @@ export function LivePlayers({ state }) {
         if (!batter || batter.out) return null;
         const strikeRate = batter.balls ? (100 * batter.runs / batter.balls).toFixed(1) : '—';
         return <article className="player-card" key={role}>
-          <Portrait team={index} index={batting.players.indexOf(batter.name)} name={batter.name} />
+          <PlayerPortrait team={index} index={batting.players.indexOf(batter.name)} name={batter.name} />
           <div><span className="player-role">{role}</span><h3>{batter.name}</h3>
             <p><strong>{batter.runs}</strong> <span>({batter.balls} balls)</span></p>
             <p className="player-detail">SR {strikeRate} · {batter.fours} fours · {batter.sixes} sixes</p>
@@ -38,7 +38,7 @@ export function LivePlayers({ state }) {
         </article>;
       })}
       <article className="player-card">
-        <Portrait team={1 - index} index={fielding.players.indexOf(bowlerName)} name={bowlerName} />
+        <PlayerPortrait team={1 - index} index={fielding.players.indexOf(bowlerName)} name={bowlerName} />
         <div><span className="player-role">{bowler ? 'Bowler' : 'Next bowler'}</span><h3>{bowlerName}</h3>
           <p><strong>{bowler?.wickets ?? 0}/{bowler?.runs ?? 0}</strong> <span>({overs(bowler?.legal ?? 0)} overs)</span></p>
           <p className="player-detail">Economy {bowler?.legal ? (6 * bowler.runs / bowler.legal).toFixed(2) : '—'}</p>
