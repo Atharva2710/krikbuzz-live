@@ -166,7 +166,7 @@ The Safari install guide passed in desktop and mobile Chromium with Safari user-
 
 ## Submission release verification
 
-December 27, 2026 IST. Both APIs, web and worker run image source `09fe1c5`. Its Git tree equals reviewed main `2a5307b`. [PR #28](https://github.com/Atharva2710/krikbuzz-live/pull/28) was independently reviewed, all 34 browser tests passed, and [main CI](https://github.com/Atharva2710/krikbuzz-live/actions/runs/52095258909) passed. This submission update changes documentation only.
+December 27, 2026 IST. Both APIs, web and worker run image source `09fe1c5`. Its Git tree equals reviewed main `2a5307b`. [PR #28](https://github.com/Atharva2710/krikbuzz-live/pull/28) was independently reviewed, all 34 browser tests passed, and [main CI](https://github.com/Atharva2710/krikbuzz-live/actions/runs/52095258909) passed. This submission update adds handover documentation and a public frontend license notice. Scoring, API, worker and browser behavior use the same reviewed source.
 
 | Check | Result |
 | --- | --- |
