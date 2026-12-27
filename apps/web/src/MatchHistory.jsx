@@ -33,6 +33,7 @@ function matchLabel(match) {
 export function MatchHistory({ match, frozen, openSnapshot }) {
   const initial = useHistory(historyPath, match?.state?.cycle);
   const [older, setOlder] = useState([]);
+  const [firstPage, setFirstPage] = useState(null);
   const [next, setNext] = useState(undefined);
   const [paging, setPaging] = useState(false);
   const [selection, setSelection] = useState({});
@@ -44,7 +45,7 @@ export function MatchHistory({ match, frozen, openSnapshot }) {
     if (frozen) setSelection({ cycle: frozen.cycle, innings: frozen.innings, over: frozen.over, seq: frozen.seq });
   }, [frozen]);
 
-  const cycles = [...new Map([...(initial.data?.cycles ?? []), ...older].map(cycle => [cycle.cycle, cycle])).values()];
+  const cycles = [...new Map([...((firstPage ?? initial.data)?.cycles ?? []), ...older].map(cycle => [cycle.cycle, cycle])).values()];
   const cycle = selection.cycle ?? frozen?.cycle ?? cycles[0]?.cycle;
   const liveRevision = cycle === match?.state?.cycle ? (match?.lastSeq ?? 0) : 0;
   const detail = useHistory(cycle ? historyPath + '/' + cycle : null, liveRevision);
@@ -58,7 +59,7 @@ export function MatchHistory({ match, frozen, openSnapshot }) {
   const deliveries = [...(timeline.data?.deliveries ?? []), ...(extraPage?.items ?? [])];
   const chosen = selection.seq ?? deliveries[0]?.seq;
   const selectedOption = chosen && !deliveries.some(ball => ball.seq === chosen) && frozen?.seq === chosen ? frozen : null;
-  const nextCycle = next === undefined ? initial.data?.nextBefore : next;
+  const nextCycle = next === undefined ? (firstPage ?? initial.data)?.nextBefore : next;
   const nextDelivery = extraPage ? extraPage.next : timeline.data?.nextAfter;
 
   async function loadMore(path, cursor, append) {
@@ -98,7 +99,7 @@ export function MatchHistory({ match, frozen, openSnapshot }) {
       <div className="history-fields">
         <label>Match<select value={cycle ?? ''} disabled={busy || !cycle}
           onChange={event => select({ cycle: Number(event.target.value) })}>
-          {!cycle && <option value="">Loading matches…</option>}
+          {!cycle && <option value="">{initial.error ? 'History unavailable' : initial.data ? 'No matches yet' : 'Loading matches…'}</option>}
           {cycle && !cycles.some(item => item.cycle === cycle) && <option value={cycle}>{detail.data ? matchLabel(detail.data.match) : 'Match ' + cycle}</option>}
           {cycles.map(item => <option key={item.cycle} value={item.cycle}>{matchLabel(item)}</option>)}
         </select></label>
@@ -125,10 +126,13 @@ export function MatchHistory({ match, frozen, openSnapshot }) {
         <button className="primary-button" disabled={busy || !chosen}>Open snapshot</button>
         {overData?.overEnded && <button type="button" className="question-chip" disabled={busy} onClick={() => move(overData.lastSeq)}>End of over</button>}
         {overData?.inningsEnded && !overData.overEnded && <button type="button" className="question-chip" disabled={busy} onClick={() => move(overData.lastSeq)}>Innings end</button>}
-        {nextCycle && <button type="button" className="text-button" disabled={paging} onClick={() => loadMore(historyPath, 'before=' + nextCycle, data => {
-          setOlder(previous => [...previous, ...data.cycles]);
-          setNext(data.nextBefore);
-        })}>Load older matches</button>}
+        {nextCycle && <button type="button" className="text-button" disabled={paging} onClick={() => {
+          setFirstPage(previous => previous ?? initial.data);
+          loadMore(historyPath, 'before=' + nextCycle, data => {
+            setOlder(previous => [...previous, ...data.cycles]);
+            setNext(data.nextBefore);
+          });
+        }}>Load older matches</button>}
         {nextDelivery && <button type="button" className="text-button" disabled={paging} onClick={() => loadMore(deliveryPath, 'after=' + nextDelivery, data => {
           setDeliveryPage({ path: deliveryPath, items: [...(extraPage?.items ?? []), ...data.deliveries], next: data.nextAfter });
         })}>More deliveries</button>}
@@ -158,7 +162,7 @@ export function MatchInfo({ state }) {
         <div><dt>Match</dt><dd>{state.cycle}</dd></div>
         <div><dt>Teams</dt><dd>{teams.map(team => team.name).join(' vs ')}</dd></div>
         <div><dt>Format</dt><dd>{info?.oversPerInnings ?? state.oversLimit} overs per innings</dd></div>
-        <div><dt>Status</dt><dd>{state.result ?? summary?.result ?? (summary ? 'In progress' : 'Waiting for recorded delivery')}</dd></div>
+        <div><dt>Status</dt><dd>{state.result ?? (state.scorecards?.length ? 'In progress' : 'Waiting for recorded delivery')}</dd></div>
         <div><dt>First delivery</dt><dd>{summary?.startedAt ? <time dateTime={summary.startedAt}>{dateLabel(summary.startedAt)}</time> : 'Unrecorded'}</dd></div>
         <div><dt>Venue</dt><dd>{info?.venue ?? 'Unrecorded'}</dd></div>
         <div><dt>Toss</dt><dd>{info?.toss ?? 'Unrecorded'}</dd></div>

@@ -74,7 +74,7 @@ function matchesFilter(ball, filter) {
     case 'Wickets': return ball.wicket;
     case 'Fours': return ball.batRuns === 4;
     case 'Sixes': return ball.batRuns === 6;
-    case 'Overs': return ball.overEnded || ball.inningsEnded;
+    case 'Overs': return ball.overEnded;
     case 'Innings': return ball.inningsEnded;
     default: return true;
   }

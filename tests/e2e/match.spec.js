@@ -145,7 +145,7 @@ test('selects a completed match and distinct extra deliveries by cricket coordin
     state = delivery.state;
     return { ...delivery, seq: 200 + index, createdAt: '2026-12-26T06:00:00.000Z' };
   });
-  const match = { cycle, teams: state.teams, startedAt: deliveries[0].createdAt, status: 'completed' };
+  const match = { cycle, teams: state.teams, startedAt: deliveries[0].createdAt, status: 'completed', result: 'Jaipur Royals won by 9 wickets' };
   await page.route(url => url.pathname === history, route => route.fulfill({ json: { cycles: [match], nextBefore: null } }));
   await page.route(url => url.pathname === history + '/' + cycle, route => route.fulfill({ json: {
     match, innings: [{ innings: 1, overs: [{ over: 1, firstSeq: 200, lastSeq: 207, overEnded: true, inningsEnded: false }] }],
@@ -161,10 +161,10 @@ test('selects a completed match and distinct extra deliveries by cricket coordin
   await openMatch(page);
   await sectionLinks(page).getByRole('link', { name: 'Time Machine' }).click();
   const tools = page.getByRole('region', { name: 'Match Time Machine' });
-  await expect(tools.getByLabel('Match', { exact: true })).toHaveValue(String(cycle));
-  await expect(tools.getByLabel('Innings')).toHaveValue('1');
-  await expect(tools.getByLabel('Over', { exact: true })).toHaveValue('1');
-  const ball = tools.getByLabel('Ball', { exact: true });
+  await expect(tools.getByRole('combobox', { name: 'Match', exact: true })).toHaveValue(String(cycle));
+  await expect(tools.getByRole('combobox', { name: 'Innings', exact: true })).toHaveValue('1');
+  await expect(tools.getByRole('combobox', { name: 'Over', exact: true })).toHaveValue('1');
+  const ball = tools.getByRole('combobox', { name: 'Ball', exact: true });
   await expect(ball.locator('option')).toHaveText([
     '0.1wd · Wd · delivery 1 of over', '0.1nb · Nb · delivery 2 of over', '0.1 · 1 · delivery 3 of over',
     '0.2 · 0 · delivery 4 of over', '0.3 · 0 · delivery 5 of over', '0.4 · 0 · delivery 6 of over',
@@ -178,12 +178,14 @@ test('selects a completed match and distinct extra deliveries by cricket coordin
   await tools.getByRole('button', { name: 'End of over' }).click();
   await expect(scoreboard.locator('.current-score')).toContainText('3/0');
   await expect(scoreboard.locator('.current-score')).toContainText('1.0 overs');
-  await page.getByRole('button', { name: 'Return to live' }).click();
   await sectionLinks(page).getByRole('link', { name: 'Match Info' }).click();
   const info = page.getByRole('region', { name: 'Match Info' });
   await expect(info.getByRole('heading', { name: 'Playing XI' })).toBeVisible();
   await expect(info.getByRole('listitem')).toHaveCount(22);
+  await expect(info.getByText('In progress', { exact: true })).toBeVisible();
+  await expect(info.getByText(match.result, { exact: true })).toHaveCount(0);
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Return to live' }).click();
 });
 
 test('passes WCAG A/AA automated checks in the feed, scorecard and sign-in dialog', async ({ page }) => {
