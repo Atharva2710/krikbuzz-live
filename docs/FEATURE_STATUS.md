@@ -26,4 +26,4 @@ Continuous Sarvam cutoff, reconnect commentary sync, bounded estimated AI spendi
 
 ## AI spending controls
 
-Configured Sarvam budgets now persist each new reservation until reported usage can be reconciled. Unreconciled holds remain fully charged against the application estimate, including when an API call fails or usage is missing. An admin can read aggregate usage at `GET /api/admin/ai/usage`. Optional campaign and price-verification cutoffs block new reservations. Coverage below is local and fixture-backed. [Budget verification](TEST_REPORT.md#durable-ai-spending-ledger)
+Configured Sarvam budgets now persist each new reservation until reported usage can be reconciled. Unreconciled holds remain fully charged against the application estimate, including when an API call fails or usage is missing. An admin can read aggregate usage at `GET /api/admin/ai/usage`. Production Sarvam requires both campaign and price-verification cutoffs. Reaching either cutoff blocks new reservations. Coverage is local and fixture-backed. [Budget verification](TEST_REPORT.md#durable-ai-spending-ledger)
