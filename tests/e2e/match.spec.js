@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { applyDelivery, initialState } from '../../apps/api/cricket.js';
 
 async function openMatch(page) {
   const runtimeErrors = [];
@@ -130,6 +131,59 @@ test('shows verified evidence and opens a historical score snapshot', async ({ p
   await expect(tools.getByRole('button', { name: 'Open snapshot' })).toBeEnabled();
   await expect(page.getByText(`Viewing delivery #${sequence}.`, { exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Return to live' })).toBeHidden();
+});
+
+test('selects a completed match and distinct extra deliveries by cricket coordinates', async ({ page }) => {
+  const history = '/api/matches/demo/history';
+  const cycle = 71;
+  let state = initialState(cycle);
+  const deliveries = [
+    { extra: 'wide', extraRuns: 1 }, { extra: 'no-ball', extraRuns: 1 },
+    { batRuns: 1 }, {}, {}, {}, {}, {},
+  ].map((outcome, index) => {
+    const delivery = applyDelivery(state, outcome);
+    state = delivery.state;
+    return { ...delivery, seq: 200 + index, createdAt: '2026-12-26T06:00:00.000Z' };
+  });
+  const match = { cycle, teams: state.teams, startedAt: deliveries[0].createdAt, status: 'completed' };
+  await page.route(url => url.pathname === history, route => route.fulfill({ json: { cycles: [match], nextBefore: null } }));
+  await page.route(url => url.pathname === history + '/' + cycle, route => route.fulfill({ json: {
+    match, innings: [{ innings: 1, overs: [{ over: 1, firstSeq: 200, lastSeq: 207, overEnded: true, inningsEnded: false }] }],
+    matchInfo: { teams: state.teams, oversPerInnings: 5 },
+  } }));
+  await page.route(url => url.pathname === history + '/' + cycle + '/innings/1/overs/1',
+    route => route.fulfill({ json: { deliveries, nextAfter: null } }));
+  await page.route('**/api/matches/demo/snapshot?seq=*', route => {
+    const seq = Number(new URL(route.request().url()).searchParams.get('seq'));
+    return route.fulfill({ json: { ball: deliveries.find(ball => ball.seq === seq) } });
+  });
+
+  await openMatch(page);
+  await sectionLinks(page).getByRole('link', { name: 'Time Machine' }).click();
+  const tools = page.getByRole('region', { name: 'Match Time Machine' });
+  await expect(tools.getByLabel('Match', { exact: true })).toHaveValue(String(cycle));
+  await expect(tools.getByLabel('Innings')).toHaveValue('1');
+  await expect(tools.getByLabel('Over', { exact: true })).toHaveValue('1');
+  const ball = tools.getByLabel('Ball', { exact: true });
+  await expect(ball.locator('option')).toHaveText([
+    '0.1wd · Wd · delivery 1 of over', '0.1nb · Nb · delivery 2 of over', '0.1 · 1 · delivery 3 of over',
+    '0.2 · 0 · delivery 4 of over', '0.3 · 0 · delivery 5 of over', '0.4 · 0 · delivery 6 of over',
+    '0.5 · 0 · delivery 7 of over', '0.6 · 0 · delivery 8 of over',
+  ]);
+  await ball.selectOption('201');
+  await tools.getByRole('button', { name: 'Open snapshot' }).click();
+  const scoreboard = page.getByRole('region', { name: 'Match scoreboard' });
+  await expect(scoreboard.locator('.current-score')).toContainText('2/0');
+  await expect(scoreboard.locator('.current-score')).toContainText('0.0 overs');
+  await tools.getByRole('button', { name: 'End of over' }).click();
+  await expect(scoreboard.locator('.current-score')).toContainText('3/0');
+  await expect(scoreboard.locator('.current-score')).toContainText('1.0 overs');
+  await page.getByRole('button', { name: 'Return to live' }).click();
+  await sectionLinks(page).getByRole('link', { name: 'Match Info' }).click();
+  const info = page.getByRole('region', { name: 'Match Info' });
+  await expect(info.getByRole('heading', { name: 'Playing XI' })).toBeVisible();
+  await expect(info.getByRole('listitem')).toHaveCount(22);
+  await expectAccessible(page);
 });
 
 test('passes WCAG A/AA automated checks in the feed, scorecard and sign-in dialog', async ({ page }) => {

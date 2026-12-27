@@ -73,3 +73,11 @@ export function ballColor(ball) {
   if (ball.extra) return 'extra';
   return mark === '0' ? 'dot' : 'regular';
 }
+
+
+export function ballNotation(ball) {
+  const legalBalls = ball.state?.scorecards?.[ball.innings - 1]?.legal;
+  const inferred = Number.isInteger(legalBalls) ? (ball.legal ? (legalBalls - 1) % 6 + 1 : legalBalls % 6 + 1) : null;
+  const position = ball.ballInOver ?? inferred;
+  return position === null ? 'Over ' + ball.over : `${ball.over - 1}.${position}${ball.legal ? '' : ball.extra === 'wide' ? 'wd' : 'nb'}`;
+}
