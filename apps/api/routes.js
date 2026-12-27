@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { authRoutes } from './auth.js'
 import { initialState } from './cricket.js'
+import { historyCycle, historyOver, historyPage } from './history.js'
 import { ballFromRow, createDelivery, publishLater, readBalls, transaction } from './store.js'
 import { createAI } from './ai.js'
 import { validSpeechClip, VoiceLimit } from './voice.js'
@@ -128,6 +129,31 @@ export function mountRoutes(app, { pool, redis, env }) {
     } finally {
       if (longReplay) longReplays--
     }
+  })
+
+  const historyCycleNumber = queryCycle.max(2147483647)
+  router.get('/:id/history', async (req, res) => {
+    const before = historyCycleNumber.optional().parse(req.query.before)
+    const limit = z.coerce.number().int().min(1).max(50).parse(req.query.limit ?? 20)
+    res.json(await historyPage(pool, req.matchId, before, limit))
+  })
+
+  router.get('/:id/history/:cycle', async (req, res) => {
+    const cycle = historyCycleNumber.parse(req.params.cycle)
+    const history = await historyCycle(pool, req.matchId, cycle)
+    if (!history) return res.status(404).json({ error: 'Match history not found.' })
+    res.json(history)
+  })
+
+  router.get('/:id/history/:cycle/innings/:innings/overs/:over', async (req, res) => {
+    const cycle = historyCycleNumber.parse(req.params.cycle)
+    const innings = z.coerce.number().int().min(1).max(2).parse(req.params.innings)
+    const over = historyCycleNumber.parse(req.params.over)
+    const after = sequence.parse(req.query.after ?? 0)
+    const limit = z.coerce.number().int().min(1).max(100).parse(req.query.limit ?? 40)
+    const history = await historyOver(pool, req.matchId, cycle, innings, over, after, limit)
+    if (!history) return res.status(404).json({ error: 'Over not found.' })
+    res.json(history)
   })
 
   router.get('/:id/snapshot', async (req, res) => {
