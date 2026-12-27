@@ -24,20 +24,32 @@ const questions = [
   ['rate', /(?:what (?:is|s) (?:the )?)?(?:current )?run rate|rr|crr/],
   ['score', /(?:what (?:is|s) (?:the )?)?(?:current |live )?score|score update|what (?:is|s) the score now/],
   ['lastBall', /what happened (?:on|in) the (?:last|latest) (?:ball|delivery)|(?:last|latest) (?:ball|delivery)/],
+  ['highestScore', /(?:(?:what is|who has) (?:the )?)?highest (?:individual )?score/],
   ['batter', /who (?:is|s) (?:the )?(?:top scorer|leading scorer)|top (?:scorer|batter)|who (?:has )?scored (?:the )?most runs/],
   ['needed', /how many runs (?:are )?(?:needed|required|left)(?: to win)?|runs (?:needed|required)|(?:what (?:is|s) (?:the )?)?target/],
   ['wickets', /how many wickets(?: (?:have )?fallen)?|wickets/],
+  ['sixes', /(?:how many )?sixes(?: have been hit)?/],
+  ['fours', /(?:how many )?fours(?: have been hit)?/],
   ['boundaries', /how many (?:boundaries|fours and sixes)(?: have been hit)?|boundaries/],
   ['extras', /how many extras(?: (?:were conceded|have been bowled))?|extras/],
   ['result', /who won(?: the match)?|(?:what (?:is|s) (?:the )?)?(?:match )?result/],
 ];
 
-export function matchIntent(question) {
-  const normalized = question.toLowerCase().trim().replace(/\b(what|who)['’]s\b/g, '$1 is').replace(/[?!.]+$/, '').replace(/\s+/g, ' ');
-  return questions.find(([, pattern]) => new RegExp(`^(?:${pattern.source})$`).test(normalized))?.[0];
+function parseQuestion(question) {
+  const normalized = question.toLowerCase().trim().replace(/\b(what|who)['’]s\b/g, '$1 is').replace(/[?!.]+$/, '').replace(/\s+/g, ' ').replace(/ so far$/, '');
+  const scope = normalized.match(/ (?:in|for|of) (?:this |the )?match(?: ([1-9]\d{0,9}))?$/);
+  const cycle = scope?.[1] ? Number(scope[1]) : null;
+  if (cycle > 2147483647) return {};
+  const text = scope ? normalized.slice(0, scope.index) : normalized;
+  const intent = questions.find(([, pattern]) => new RegExp(`^(?:${pattern.source})$`).test(text))?.[0];
+  return { intent, cycle, matchWide: Boolean(scope) || intent === 'sixes' || intent === 'fours' };
 }
 
-function statFor(intent, { state, data }) {
+export function matchIntent(question) {
+  return parseQuestion(question).intent;
+}
+
+function statFor(intent, { state, data }, matchWide) {
   const { innings, teams, scorecards, target, result } = state;
   const team = teams[innings - 1].name;
   const card = scorecards[innings - 1];
@@ -45,21 +57,32 @@ function statFor(intent, { state, data }) {
   if (intent === 'score') return score;
   if (intent === 'lastBall') return deliveryFact(data);
   if (intent === 'result') return result || 'This match is still in progress.';
+  if (matchWide && (intent === 'wickets' || intent === 'extras')) {
+    const count = scorecards.reduce((sum, item) => sum + (item?.[intent] ?? 0), 0);
+    return `Match ${state.cycle} has ${plural(count, intent === 'wickets' ? 'wicket' : 'extra')}${result ? '' : ' so far'}.`;
+  }
   if (intent === 'wickets') return `${plural(card.wickets, 'wicket')} down for ${team} in this innings.`;
   if (intent === 'extras') return `${team} have received ${plural(card.extras, 'extra')} in this innings.`;
   if (intent === 'rate') return card.legal
     ? `${team} are scoring at ${(card.runs * 6 / card.legal).toFixed(2)} runs per over.`
     : 'The current run rate is undefined until a legal ball is bowled.';
-  if (intent === 'boundaries') {
-    const fours = card.batters.reduce((sum, batter) => sum + (batter?.fours ?? 0), 0);
-    const sixes = card.batters.reduce((sum, batter) => sum + (batter?.sixes ?? 0), 0);
-    return `${team} have hit ${plural(fours, 'four')} and ${plural(sixes, 'six')} in this innings.`;
+  if (['boundaries', 'sixes', 'fours'].includes(intent)) {
+    const batters = (matchWide ? scorecards : [card]).flatMap(item => item?.batters ?? []);
+    const fours = batters.reduce((sum, batter) => sum + (batter?.fours ?? 0), 0);
+    const sixes = batters.reduce((sum, batter) => sum + (batter?.sixes ?? 0), 0);
+    const total = intent === 'sixes' ? plural(sixes, 'six') : intent === 'fours' ? plural(fours, 'four')
+      : `${plural(fours, 'four')} and ${plural(sixes, 'six')}`;
+    return matchWide ? `Match ${state.cycle} has ${total}${result ? '' : ' so far'}.` : `${team} have hit ${total} in this innings.`;
   }
-  if (intent === 'batter') {
+  if (intent === 'batter' || intent === 'highestScore') {
     const batters = scorecards.flatMap(scorecard => scorecard?.batters ?? []).filter(batter => batter?.balls || batter?.runs);
     const best = Math.max(0, ...batters.map(batter => batter.runs));
     const leaders = batters.filter(batter => batter.runs === best);
     if (!leaders.length) return 'No batter has faced a delivery yet.';
+    if (intent === 'highestScore') {
+      const names = leaders.map(batter => batter.name).join(', ');
+      return `The highest individual score in match ${state.cycle}${result ? '' : ' so far'} is ${plural(best, 'run')} by ${names}.`;
+    }
     return `${leaders.map(batter => batter.name).join(', ')} ${leaders.length === 1 ? 'leads' : 'share the lead'} with ${plural(best, 'run')}.`;
   }
   if (target == null) return 'The target will be set when the first innings ends.';
@@ -141,19 +164,26 @@ export function createAI({ pool, redis, env = process.env, request }) {
     },
 
     async ask(matchId, question) {
-      const intent = matchIntent(question);
+      const { intent, cycle, matchWide } = parseQuestion(question);
       if (!intent) {
-        return { answer: 'Ask about the live score, run rate, target, latest ball, wickets, boundaries, extras, top scorer or result.', source: 'unsupported', evidence: [] };
+        return { answer: 'Ask about the live score, run rate, target, latest ball, wickets, fours, sixes, boundaries, extras, highest individual score, top scorer or result.', source: 'unsupported', evidence: [] };
       }
-      const { rows: [row] } = await pool.query(`
+      const { rows: [row] } = cycle !== null ? await pool.query(`
+        SELECT data->'state' AS state, seq, data FROM balls
+        WHERE match_id=$1 AND (data->>'cycle')::int=$2
+        ORDER BY (data->>'innings')::int DESC, seq DESC LIMIT 1
+      `, [matchId, cycle]) : await pool.query(`
         SELECT m.state, m.last_seq AS seq, b.data
         FROM matches m LEFT JOIN balls b ON b.match_id = m.id AND b.seq = m.last_seq
         WHERE m.id = $1
       `, [matchId]);
-      if (!row?.data) return { answer: 'This match is waiting for its first delivery.', source: 'verified', evidence: [] };
+      if (!row?.data) return {
+        answer: cycle === null ? 'This match is waiting for its first delivery.' : `Match ${cycle} has no recorded deliveries.`,
+        source: 'verified', evidence: [],
+      };
       const seq = Number(row.seq);
-      const fact = statFor(intent, row);
-      return formatAnswer(`ai:ask:v1:${provider.id}:${matchId}:${seq}:${intent}`, intent, fact, [{ seq, label: `Scorebook at delivery #${seq}` }]);
+      const fact = statFor(intent, row, matchWide);
+      return formatAnswer(`ai:ask:v2:${provider.id}:${matchId}:${seq}:${intent}:${matchWide}`, intent, fact, [{ seq, label: `Scorebook at delivery #${seq}` }]);
     },
 
     async catchup(matchId, since, to) {

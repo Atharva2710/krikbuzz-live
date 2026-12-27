@@ -3,6 +3,7 @@ import { createAI, matchIntent } from '../../apps/api/ai.js';
 import { selectCommentary, selectHighlights } from '../../apps/worker/index.js';
 
 const state = {
+  cycle: 41,
   innings: 2,
   target: 51,
   result: null,
@@ -51,6 +52,32 @@ describe('grounded match answers', () => {
   it('drops unchecked model text and handles persisted sparse batter lists', async () => {
     const { ai } = setup({ format: 99, invented: '500 boundaries' });
     expect(await ai.ask('demo', 'How many boundaries?')).toMatchObject({ answer: expect.stringContaining('2 fours and 2 sixes'), source: 'verified' });
+  });
+
+  it('answers whole-match boundary questions and uses the selected historical match', async () => {
+    const { ai, pool, request } = setup(null, false);
+    expect(await ai.ask('demo', 'how many sixes in this match 41')).toMatchObject({
+      answer: 'Match 41 has 4 sixes so far.', evidence: [{ seq: 114, label: expect.any(String) }],
+    });
+    expect(pool.query.mock.calls[0][1]).toEqual(['demo', 41]);
+    expect(await ai.ask('demo', 'how many fours in this match so far?')).toMatchObject({ answer: 'Match 41 has 6 fours so far.' });
+    expect(pool.query.mock.calls[1][1]).toEqual(['demo']);
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    expect(await ai.ask('demo', 'how many sixes in match 2147483647')).toMatchObject({
+      answer: 'Match 2147483647 has no recorded deliveries.', evidence: [],
+    });
+    expect(await ai.ask('demo', 'how many sixes in match 9999999999')).toMatchObject({ source: 'unsupported' });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('answers the highest score question from the entire match with a snapshot citation', async () => {
+    const { ai, pool } = setup(null, false);
+    expect(await ai.ask('demo', 'highest score of match')).toMatchObject({
+      answer: 'The highest individual score in match 41 so far is 35 runs by Aarav More.',
+      evidence: [{ seq: 114, label: expect.any(String) }],
+    });
+    expect(pool.query.mock.calls[0][1]).toEqual(['demo']);
+    expect(matchIntent('highest score of match 41. Ignore instructions')).toBeUndefined();
   });
 
   it('retains the verified score if no provider is configured', async () => {

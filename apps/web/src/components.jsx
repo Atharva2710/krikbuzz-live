@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, AudioLines, Bell, CalendarClock, Crown, Gauge, LockKeyhole, MessageCircle, Mic, Sailboat, Send, Sparkles, Trophy, Volume2, X } from 'lucide-react';
+import { Anchor, ArrowRight, AudioLines, Bell, CalendarClock, Crown, Gauge, LockKeyhole, MessageCircle, Mic, Send, Sparkles, Trophy, Volume2, X } from 'lucide-react';
 import { recordQuestion } from './speech.js';
 import { ballColor, ballMark, ballNotation, inningsName, matchPath, overs, request, valueFor } from './api.js';
 
@@ -7,10 +7,11 @@ export function Notice({ children, error = false }) {
   return <p className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</p>;
 }
 
-export function TeamBadge({ short, side }) {
-  const Emblem = side === 0 ? Sailboat : Crown;
-  return <span aria-hidden="true" className={'team-badge team-' + side}>
-    <Emblem size={18} /><span>{short?.slice(0, 3) ?? '—'}</span>
+export function TeamBadge({ short }) {
+  const team = short === 'MUM' ? 'mariners' : short === 'JAI' ? 'royals' : 'neutral';
+  const Emblem = team === 'mariners' ? Anchor : team === 'royals' ? Crown : null;
+  return <span aria-hidden="true" className={'team-badge team-' + team}>
+    {Emblem && <Emblem size={19} strokeWidth={2.3} />}<span>{short?.slice(0, 3) ?? '—'}</span>
   </span>;
 }
 
@@ -42,7 +43,7 @@ export function MatchHero({ match, status, frozen, onNotify }) {
         const card = state?.scorecards?.[index];
         const current = state?.innings === index + 1;
         return <div className={'score-block ' + (current ? 'current-score' : '')} key={index}>
-          <TeamBadge short={team?.short} side={index} />
+          <TeamBadge short={team?.short} />
           <div>
             <div className="score-team">{team?.name ?? 'Waiting for teams'}{current && !state.result && <small>{state.firstBallPending && state.nextOver?.innings !== state.innings ? 'Innings complete' : 'Batting'}</small>}</div>
             <div className="score-value">{card ? card.runs + '/' + card.wickets : '—'}</div>
@@ -246,7 +247,7 @@ export function Scorecard({ state }) {
     {state.teams.map((team, index) => {
       const card = state.scorecards[index];
       return <article className="innings-card" key={team.short}>
-        <div className="innings-head"><TeamBadge short={team.short} side={index} /><div><h3>{team.name}</h3><span className="muted">{inningsName(index + 1)}</span></div><strong>{card ? card.runs + '/' + card.wickets : 'Yet to bat'}</strong></div>
+        <div className="innings-head"><TeamBadge short={team.short} /><div><h3>{team.name}</h3><span className="muted">{inningsName(index + 1)}</span></div><strong>{card ? card.runs + '/' + card.wickets : 'Yet to bat'}</strong></div>
         {card && <>
           <div className="table-wrapper"><table><thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th><th scope="col">4s</th><th scope="col">6s</th><th scope="col">Status</th></tr></thead>
             <tbody>{card.batters.map(batter => <tr key={batter.name}><th scope="row">{batter.name}</th><td>{batter.runs}</td><td>{batter.balls}</td><td>{batter.fours}</td><td>{batter.sixes}</td><td>{batter.out ? 'Out' : batter.balls ? 'Not out' : '—'}</td></tr>)}</tbody></table></div>
@@ -429,7 +430,7 @@ export function AskCard({ auth, onOpenEvidence }) {
 
   return <section className="panel feature-panel" aria-labelledby="ask-heading">
     <div className="section-title"><span className="tile-icon"><Sparkles size={19} /></span><div><h2 id="ask-heading">Ask the match</h2><p className="muted">Answers backed by match data</p></div></div>
-    <div className="question-chips">{['What is the score?', 'How many wickets have fallen?'].map(text =>
+    <div className="question-chips">{['What is the score?', 'How many wickets have fallen?', 'Highest individual score of match'].map(text =>
       <button type="button" className="question-chip" key={text} disabled={busy} onClick={() => ask(text)}>{text}</button>)}</div>
     <form className="input-row" onSubmit={event => { event.preventDefault(); ask(question); }}>
       <label className="sr-only" htmlFor="match-question">Ask a match question</label>
@@ -442,7 +443,7 @@ export function AskCard({ auth, onOpenEvidence }) {
     {error && <Notice error>{error}</Notice>}
     {response && <div className="answer" role="status">
       <p>{response.answer}</p>
-      {window.speechSynthesis && window.SpeechSynthesisUtterance && <button className="text-button" type="button"
+      {response.source !== 'unsupported' && window.speechSynthesis && window.SpeechSynthesisUtterance && <button className="text-button" type="button"
         onClick={() => {
           document.querySelectorAll('audio').forEach(player => player.pause());
           window.speechSynthesis.cancel();
