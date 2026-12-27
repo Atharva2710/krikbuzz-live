@@ -124,25 +124,26 @@ export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRe
     SELECT * FROM pending UNION ALL SELECT * FROM endings ORDER BY due, seq, match_id LIMIT $1
   `, [size, continuousSince]) : await pool.query(`
     WITH archived_ending AS (
-      SELECT match_id, seq, data FROM balls
+      SELECT match_id, seq, data, COALESCE(ai_retry_after, created_at) AS due, false AS summary_only
+      FROM balls
       WHERE commentary IS NULL AND ai_attempts < 3 AND data @> '{"inningsEnded":true}'::jsonb AND created_at < $2
         AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
-      ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT 1
-    ), recent AS (
-      SELECT match_id, seq, data FROM balls
-      WHERE commentary IS NULL AND ai_attempts < 3 AND created_at >= $2
-        AND COALESCE(ai_retry_after, created_at) BETWEEN $2 AND statement_timestamp()
-      ORDER BY created_at DESC, seq DESC, match_id LIMIT ($1 - (SELECT count(*) FROM archived_ending))
+      ORDER BY due, seq, match_id LIMIT 1
     ), prepared_ending AS (
-      SELECT match_id, seq, data FROM balls
+      SELECT match_id, seq, data, ai_retry_after AS due, true AS summary_only FROM balls
       WHERE commentary IS NOT NULL AND ai_attempts < 3 AND ai_retry_after <= statement_timestamp()
         AND data @> '{"inningsEnded":true}'::jsonb
-      ORDER BY ai_retry_after, seq, match_id LIMIT 1
+      ORDER BY due, seq, match_id LIMIT 1
+    ), ending AS (
+      SELECT * FROM archived_ending UNION ALL SELECT * FROM prepared_ending
+      ORDER BY due, seq, match_id LIMIT 1
+    ), recent AS (
+      SELECT match_id, seq, data, COALESCE(ai_retry_after, created_at) AS due, false AS summary_only FROM balls
+      WHERE commentary IS NULL AND ai_attempts < 3 AND created_at >= $2
+        AND COALESCE(ai_retry_after, created_at) BETWEEN $2 AND statement_timestamp()
+      ORDER BY created_at DESC, seq DESC, match_id LIMIT ($1 - (SELECT count(*) FROM ending))
     )
-    SELECT *, true AS summary_only FROM prepared_ending
-    UNION ALL SELECT *, false FROM archived_ending
-    UNION ALL SELECT *, false FROM recent
-    LIMIT $1
+    SELECT * FROM recent UNION ALL SELECT * FROM ending
   `, [size, recentSince]);
   if (!rows.length) return 0;
   const deliveries = rows.filter(row => !row.summary_only);
