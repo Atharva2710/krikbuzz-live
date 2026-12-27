@@ -12,7 +12,7 @@ async function saveShell(response, revision) {
     throw new Error('The response does not contain the packaged app entry.');
   }
   const assets = new Set([...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map(match => match[1]));
-  for (const asset of ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', ...branding]) assets.add(asset);
+  for (const asset of ['/manifest.webmanifest', '/cricket-icon-192.png', '/cricket-icon-512.png', ...branding]) assets.add(asset);
   const missing = (await Promise.all([...assets].map(async asset => await cache.match(asset) ? null : asset))).filter(Boolean);
   if (missing.length) await cache.addAll(missing);
   if (revision === shellRevision) await cache.put('/', response);
@@ -51,7 +51,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-') || branding.includes(url.pathname) || url.pathname === '/stadium.jpg') {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-') || url.pathname.startsWith('/cricket-icon-') || branding.includes(url.pathname) || url.pathname === '/stadium.jpg') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const saved = await cache.match(request);
@@ -68,7 +68,7 @@ self.addEventListener('push', event => {
   try { payload = event.data?.json() ?? {}; } catch { /* Show a generic wicket alert. */ }
   event.waitUntil(self.registration.showNotification(payload.title ?? 'Wicket on Krikbuzz Live', {
     body: payload.body ?? 'Open the match centre for the latest score.',
-    icon: '/icon-192.png',
+    icon: '/cricket-icon-192.png',
     tag: payload.seq ? 'wicket-' + payload.seq : 'krikbuzz-wicket',
     data: { url: '/#live' },
   }));
