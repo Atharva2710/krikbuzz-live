@@ -49,6 +49,46 @@ test('follows the delivery stream and navigates the responsive match centre', as
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test('keeps team crests compact and leaves room for full names and scores', async ({ page }) => {
+  const { state } = applyDelivery(initialState(), { batRuns: 4 });
+  state.scorecards[0].runs = 124;
+  state.scorecards[0].wickets = 7;
+  await page.route('**/api/matches', route => route.fulfill({ json: { matches: [{ id: 'demo', state, lastSeq: 1 }] } }));
+  await page.route('**/api/matches/demo/balls?since=*', route => route.fulfill({ json: { balls: [] } }));
+  await page.routeWebSocket('**/ws?*', () => {});
+
+  await page.goto('/');
+  const board = page.getByRole('region', { name: 'Match scoreboard' });
+  await expect(board.getByRole('heading', { level: 1 })).toHaveText('MI vs RCB');
+  const cards = board.locator('.score-block');
+  await expect(cards.first()).toContainText('Mumbai Indians');
+  await expect(cards.first()).toContainText('124/7');
+  await expect(cards.last()).toContainText('Royal Challengers Bengaluru');
+  await expect(cards.last()).toContainText('Yet to bat');
+
+  await expect.poll(() => cards.locator('img').evaluateAll(images => images.filter(img => img.naturalWidth > 0).length)).toBe(2);
+
+  for (const width of [320, 679, 680, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first, last] = await cards.evaluateAll(elements => elements.map(card => {
+      const bounds = card.getBoundingClientRect();
+      const badge = card.querySelector('.team-crest').getBoundingClientRect();
+      const detail = card.querySelector('.score-detail');
+      return {
+        top: bounds.top,
+        squareCrest: badge.width === badge.height && badge.width >= 48 && badge.width <= 70,
+        loadedCrest: card.querySelector('img').naturalWidth > 0,
+        contentFits: detail.scrollWidth <= detail.clientWidth + 1 && detail.getBoundingClientRect().left > badge.right,
+      };
+    }));
+    for (const card of [first, last]) {
+      expect(card.squareCrest && card.loadedCrest && card.contentFits, `card at ${width}px`).toBe(true);
+    }
+    expect(first.top === last.top).toBe(width >= 680);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('signs up, signs out and signs back in through the keyboard-accessible dialog', async ({ page }) => {
   await openMatch(page);
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true });

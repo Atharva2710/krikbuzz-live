@@ -156,3 +156,9 @@ Eight pre-cutover canary calls cost an estimated ₹0.11038 at published rates. 
 Through January 31 the measured-token scenarios remain roughly ₹393–₹522 before GST if December prices continue, with two or ten average daily voice cache misses respectively. Sarvam had published December's introductory chat prices only. Paid calls pause at midnight IST on January 1 until verified rates are configured, and scores continue from the simulator. Existing AWS estimates remain $32.63 baseline or $38.09 with 50 GB of billable egress. [AWS assumptions](AWS_DEPLOYMENT.md)
 
 Manual acceptance remains for actual wicket push receipt, phone microphone and speaker, and evaluator access to the private repository. [Submission checklist](SUBMISSION.md)
+
+## Scoreboard layout
+
+Desktop and mobile Chromium each passed the focused scoreboard regression against the locally built web app with fixture match data. The check covers 320, 679, 680 and 1440 CSS pixel viewports, both official crest images and square badge dimensions, full team names, a three-digit score, the yet-to-bat state, the layout breakpoint and horizontal overflow.
+
+The Safari install guide passed in desktop and mobile Chromium with Safari user-agent fixtures, including at 320 CSS pixels. Checks covered the Mac Dock path, the iPhone Home Screen path, icon metadata, keyboard dismissal and return of focus. The system-level install remains a device check.

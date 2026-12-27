@@ -9,7 +9,7 @@ export function Notice({ children, error = false }) {
 
 export function TeamBadge({ short }) {
   const crest = short === 'MI' ? '/mi-crest.svg' : short === 'RCB' ? '/rcb-crest.svg' : null;
-  if (crest) return <span className="team-badge team-crest" aria-hidden="true">
+  if (crest) return <span className={'team-badge team-crest team-crest-' + short.toLowerCase()} aria-hidden="true">
     <img src={crest} width="32" height="32" alt="" />
   </span>;
   const team = short === 'MUM' ? 'mariners' : short === 'JAI' ? 'royals' : 'neutral';
@@ -40,7 +40,7 @@ export function MatchHero({ match, status, frozen, onNotify }) {
       <span>{state?.oversLimit ? state.oversLimit + '-over match' : 'Limited overs'}</span>
       <button className="hero-notify" type="button" onClick={onNotify} aria-label="Wicket notifications" title="Wicket notifications"><Bell size={18} /></button>
     </div>
-    <h1>{teams.length === 2 ? teams[0].name + ' vs ' + teams[1].name : 'Live demo match'}</h1>
+    <h1>{teams.length === 2 ? <>{teams[0].short} <span>vs</span> {teams[1].short}</> : 'Live demo match'}</h1>
     <div className="score-grid">
       {[0, 1].map(index => {
         const team = teams[index];
@@ -48,17 +48,20 @@ export function MatchHero({ match, status, frozen, onNotify }) {
         const current = state?.innings === index + 1;
         return <div className={'score-block ' + (current ? 'current-score' : '')} key={index}>
           <TeamBadge short={team?.short} />
-          <div>
-            <div className="score-team">{team?.name ?? 'Waiting for teams'}{current && !state.result && <small>{state.firstBallPending && state.nextOver?.innings !== state.innings ? 'Innings complete' : 'Batting'}</small>}</div>
-            <div className="score-value">{card ? card.runs + '/' + card.wickets : '—'}</div>
-            <div className="score-overs">{card ? (card.overs ?? overs(card.legal)) + ' overs' : 'Yet to bat'}</div>
+          <div className="score-detail">
+            <div className="score-team">{team?.name ?? 'Waiting for teams'}</div>
+            <div className="score-line">
+              {card && <div className="score-value">{card.runs}/{card.wickets}</div>}
+              <div className="score-overs">{card ? (card.overs ?? overs(card.legal)) + ' overs' : team ? 'Yet to bat' : null}</div>
+            </div>
           </div>
+          {current && !state.result && card && <small className="score-status">{state.firstBallPending && state.nextOver?.innings !== state.innings ? 'Innings complete' : 'Batting'}</small>}
         </div>;
       })}
     </div>
     <div className="hero-facts">
       {state?.result
-        ? <span>{state.result}</span>
+        ? <strong className="match-result">{state.result}</strong>
         : chasing
           ? <span>Target <strong>{state.target}</strong> · <strong>{needed} needed</strong> from {remaining} balls{remaining > 0 && <> · RRR <strong>{(needed * 6 / remaining).toFixed(2)}</strong></>}</span>
           : state?.target

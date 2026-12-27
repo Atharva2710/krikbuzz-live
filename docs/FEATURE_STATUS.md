@@ -31,3 +31,5 @@ Configured Sarvam budgets now persist each new reservation until reported usage 
 ## Final deployed release
 
 Paginated Time Machine, deterministic over summaries, and Match Info are live with continuous Sarvam on the approved EC2 stack. The first complete post-cutover match had commentary on all 58 deliveries and three AI highlights per innings. Feature development is frozen. [Final public verification](TEST_REPORT.md#final-production-cutover)
+
+The match scoreboard now groups each official crest with its full team name and score, using paired cards on wider screens and stacked rows on phones. [Layout verification](TEST_REPORT.md#scoreboard-layout)

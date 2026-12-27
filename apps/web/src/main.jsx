@@ -32,14 +32,20 @@ function tabFromHash() {
   return navigation.some(tab => tab.key === requested) ? requested : 'live';
 }
 
-function useInstallPrompt() {
+function InstallApp() {
   const [prompt, setPrompt] = useState(null);
+  const [installed, setInstalled] = useState(false);
+  const dialog = useRef(null);
+  const agent = navigator.userAgent;
+  const appleMobile = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+  const macSafari = /Macintosh/.test(agent) && /Version\/[\d.]+.*Safari\//.test(agent);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   useEffect(() => {
     function capture(event) {
       event.preventDefault();
       setPrompt(event);
     }
-    function installed() { setPrompt(null); }
+    function installed() { setPrompt(null); setInstalled(true); }
     window.addEventListener('beforeinstallprompt', capture);
     window.addEventListener('appinstalled', installed);
     return () => {
@@ -48,10 +54,37 @@ function useInstallPrompt() {
     };
   }, []);
 
-  return prompt && (async () => {
-    await prompt.prompt();
-    setPrompt(null);
-  });
+  if (standalone || installed || (!prompt && !appleMobile && !macSafari)) return null;
+
+  async function install() {
+    if (prompt) {
+      setPrompt(null);
+      await prompt.prompt();
+    } else {
+      dialog.current.showModal();
+    }
+  }
+
+  return <>
+    <button className="secondary-button install-button" type="button" aria-label="Install Krikbuzz Live" title="Install Krikbuzz Live" onClick={install}>
+      <Download size={16} aria-hidden="true" /><span>Install</span>
+    </button>
+    <dialog ref={dialog} className="install-dialog" aria-labelledby="install-title">
+      <form method="dialog">
+        <button className="icon-button dialog-close" type="submit" aria-label="Close install instructions"><X size={20} /></button>
+      </form>
+      <h2 id="install-title">Install Krikbuzz Live</h2>
+      <ol>
+        <li>{appleMobile ? <>In Safari, tap <strong>Share</strong> in the toolbar or Page Menu.</> : <>In Safari, click <strong>Share</strong> in the toolbar.</>}</li>
+        {appleMobile ? <>
+          <li>Choose <strong>Add to Home Screen</strong>.</li>
+          <li>Turn on <strong>Open as Web App</strong> if it appears, then tap <strong>Add</strong>.</li>
+        </> : <>
+          <li>Choose <strong>Add to Dock</strong>, then click <strong>Add</strong>.</li>
+        </>}
+      </ol>
+    </dialog>
+  </>;
 }
 
 function applicationKey(value) {
@@ -111,7 +144,6 @@ function App() {
   const [catchupResult, setCatchupResult] = useState(null);
   const [notifyStatus, setNotifyStatus] = useState('');
   const [notifyBusy, setNotifyBusy] = useState(false);
-  const install = useInstallPrompt();
   const token = auth?.token;
   const receipts = token && savedReceipts?.token === token ? savedReceipts.rows : [];
   const currentCycle = match?.state?.cycle;
@@ -262,7 +294,7 @@ function App() {
       </a>
       <div className="header-actions">
         <span className={'connection-text ' + status} aria-live="polite"><i />{connectionLabel}</span>
-        {install && <button className="secondary-button install-button" type="button" onClick={install}><Download size={16} />Install</button>}
+        <InstallApp />
         {auth
           ? <button className="secondary-button sign-in-button" type="button" aria-label="Sign out" title={auth.user?.name ?? 'Sign out'} onClick={() => saveAuth(null)}><LogOut size={16} /><span>Sign out</span></button>
           : <button className="secondary-button sign-in-button" type="button" onClick={() => setAuthOpen(true)}><LogIn size={16} /><span>Sign in</span></button>}
