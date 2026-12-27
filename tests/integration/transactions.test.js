@@ -98,6 +98,18 @@ describe.runIf(Boolean(database))('persistent cricket transaction boundaries', (
     expect(events).toEqual([{ type: 'leaderboard', seq: 31 }, { type: 'ball', seq: 31 }, { type: 'ball', seq: 32 }]);
   });
 
+  it('does not prepare commentary before the configured cutover', async () => {
+    const provider = { json: vi.fn(async () => ({ reactions: Array(12).fill(1) })) };
+    const advance = createAdvanceBuffer(provider, '2026-12-27T05:00:00Z');
+    const state = initialState();
+    await advance.committed({ seq: 1, state, createdAt: '2026-12-27T04:59:59Z' });
+    expect(provider.json).not.toHaveBeenCalled();
+    expect(advance.next(2)).toBeNull();
+    await advance.committed({ seq: 2, state, createdAt: '2026-12-27T05:00:00Z' });
+    expect(provider.json).toHaveBeenCalledTimes(1);
+    expect(advance.next(3)).toBeTruthy();
+  });
+
   it('prepares twelve deliveries privately and publishes commentary with each committed score', async () => {
     const provider = { json: vi.fn(async () => ({ reactions: Array(12).fill(1) })) };
     const advance = createAdvanceBuffer(provider);
@@ -134,7 +146,7 @@ describe.runIf(Boolean(database))('persistent cricket transaction boundaries', (
     const end = await createDelivery(pool, 'demo', { force: true, advance });
     expect(end).toMatchObject({ inningsEnded: true, commentarySource: 'ai' });
     const provider = { json: vi.fn(async () => ({ reactions: [], highlights: [[0, 1, 2]] })) };
-    await enrichBatch(pool, provider, 12);
+    await enrichBatch(pool, provider, 12, 30000, new Date(Date.now() - 300000));
     await enrichBatch(pool, provider, 12);
     expect(provider.json).toHaveBeenCalledTimes(1);
     expect(provider.json.mock.calls[0][1].balls).toEqual([]);

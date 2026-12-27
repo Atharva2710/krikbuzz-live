@@ -5,7 +5,7 @@ const batchSize = 12;
 const refillAt = 5;
 const policy = 'Select 12 varied cricket reactions in order. Rows are outcome, runs, total, wickets, target. Use 0, 1 or 2 for each. Return JSON reactions.';
 
-export function createAdvanceBuffer(provider) {
+export function createAdvanceBuffer(provider, continuousSince = null) {
   // Only the simulator owns this buffer. No future outcome enters Redis, an API or the scorebook.
   let queued = [];
   let preparing = false;
@@ -64,6 +64,7 @@ export function createAdvanceBuffer(provider) {
       return { outcome: entry.outcome, commentary: ball => selectCommentary(ball, entry.choice) };
     },
     committed(ball) {
+      if (continuousSince && !(Date.parse(ball.createdAt) >= Date.parse(continuousSince))) return;
       if (queued[0]?.seq === ball.seq) queued.shift();
       else queued = [];
       return refill(ball);

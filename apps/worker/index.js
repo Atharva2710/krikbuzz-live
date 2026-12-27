@@ -133,8 +133,16 @@ export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRe
       WHERE commentary IS NULL AND ai_attempts < 3 AND created_at >= $2
         AND COALESCE(ai_retry_after, created_at) BETWEEN $2 AND statement_timestamp()
       ORDER BY created_at DESC, seq DESC, match_id LIMIT ($1 - (SELECT count(*) FROM archived_ending))
+    ), prepared_ending AS (
+      SELECT match_id, seq, data FROM balls
+      WHERE commentary IS NOT NULL AND ai_attempts < 3 AND ai_retry_after <= statement_timestamp()
+        AND data @> '{"inningsEnded":true}'::jsonb
+      ORDER BY ai_retry_after, seq, match_id LIMIT 1
     )
-    SELECT * FROM recent UNION ALL SELECT * FROM archived_ending
+    SELECT *, true AS summary_only FROM prepared_ending
+    UNION ALL SELECT *, false FROM archived_ending
+    UNION ALL SELECT *, false FROM recent
+    LIMIT $1
   `, [size, recentSince]);
   if (!rows.length) return 0;
   const deliveries = rows.filter(row => !row.summary_only);
@@ -207,7 +215,7 @@ export function startAI({ pool, redis, env = process.env }) {
   }
 
   const advance = mode === 'continuous' && env.AI_PREPARE_AHEAD === 'true'
-    ? createAdvanceBuffer(provider) : null;
+    ? createAdvanceBuffer(provider, continuousSince) : null;
   const interval = boundedInteger(env.AI_BATCH_INTERVAL_MS, 90000, 1000, 900000);
   const every = mode === 'demand' ? Math.min(interval, 60000) : interval;
   const size = boundedInteger(env.AI_BATCH_SIZE, 40, 1, 100);
