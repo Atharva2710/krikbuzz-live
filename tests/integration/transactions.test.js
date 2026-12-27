@@ -217,8 +217,8 @@ describe.runIf(Boolean(database))('persistent cricket transaction boundaries', (
     expect(older.body).toMatchObject({
       cycles: [{
         cycle: 1, status: 'completed', startedAt: rows[0].created_at, endedAt: rows[31].created_at,
-        firstSeq: 1, lastSeq: 32, result: 'Jaipur Royals won by 10 wickets', oversLimit: 5,
-        teams: [{ name: 'Mumbai Mariners', short: 'MUM' }, { name: 'Jaipur Royals', short: 'JAI' }],
+        firstSeq: 1, lastSeq: 32, result: 'Royal Challengers Bengaluru won by 10 wickets', oversLimit: 5,
+        teams: [{ name: 'Mumbai Indians', short: 'MI' }, { name: 'Royal Challengers Bengaluru', short: 'RCB' }],
       }],
       nextBefore: null,
     });

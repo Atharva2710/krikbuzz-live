@@ -8,6 +8,10 @@ export function Notice({ children, error = false }) {
 }
 
 export function TeamBadge({ short }) {
+  const crest = short === 'MI' ? '/mi-crest.svg' : short === 'RCB' ? '/rcb-crest.svg' : null;
+  if (crest) return <span className="team-badge team-crest" aria-hidden="true">
+    <img src={crest} width="32" height="32" alt="" />
+  </span>;
   const team = short === 'MUM' ? 'mariners' : short === 'JAI' ? 'royals' : 'neutral';
   const Emblem = team === 'mariners' ? Anchor : team === 'royals' ? Crown : null;
   return <span aria-hidden="true" className={'team-badge team-' + team}>
@@ -32,7 +36,7 @@ export function MatchHero({ match, status, frozen, onNotify }) {
   return <section className="match-hero" aria-label="Match scoreboard">
     <div className="hero-kicker">
       <span className={status === 'live' && !frozen ? 'live-tag glowing' : 'live-tag'}><span className="pulse-dot" />{frozen ? 'Replay' : status === 'live' ? 'Live now' : status === 'offline' ? 'Offline' : status === 'stale' ? 'Feed delayed' : 'Connecting'}</span>
-      <span>DEMO MATCH</span><span className="hero-divider" />
+      <span>SIMULATED MATCH</span><span className="hero-divider" />
       <span>{state?.oversLimit ? state.oversLimit + '-over match' : 'Limited overs'}</span>
       <button className="hero-notify" type="button" onClick={onNotify} aria-label="Wicket notifications" title="Wicket notifications"><Bell size={18} /></button>
     </div>
@@ -451,6 +455,10 @@ export function AskCard({ auth, onOpenEvidence }) {
           answer.lang = 'en-IN';
           window.speechSynthesis.speak(answer);
         }}><Volume2 size={16} /> Listen to answer</button>}
+      {response.suggestions?.length > 0 && <div className="question-chips" aria-label="Suggested questions">
+        {response.suggestions.map(suggestion => <button type="button" className="question-chip" key={suggestion}
+          disabled={busy} onClick={() => ask(suggestion)}>{suggestion}</button>)}
+      </div>}
       <small>{response.source === 'ai' ? 'AI answer' : response.source === 'unsupported' ? 'Unsupported question' : 'Match data answer'}{response.seq ? ' · Delivery #' + response.seq : ''}</small>
       {Array.isArray(response.evidence) && <ul>{response.evidence.slice(0, 5).map((item, index) =>
         <li key={index}>{Number.isSafeInteger(item?.seq) && item.seq > 0

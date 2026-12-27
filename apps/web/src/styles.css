@@ -275,3 +275,8 @@ dialog h2 { font-size: 1.3rem; padding-right: 31px; }
 .over-summary-score, .over-summary-figures { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 4px 0; }
 .over-summary-figures dd { margin: 0; font-weight: 650; }
 .over-summary .ball-pill { min-width: 24px; min-height: 24px; }
+
+.team-crest img { width: min(100%, 32px); height: auto; }
+.team-badge.team-crest { background: #fff; }
+.score-block > div, .innings-head > div { min-width: 0; }
+.score-team, .innings-head h3 { overflow-wrap: anywhere; }

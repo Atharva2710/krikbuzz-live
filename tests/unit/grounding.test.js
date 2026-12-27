@@ -80,6 +80,41 @@ describe('grounded match answers', () => {
     expect(matchIntent('highest score of match 41. Ignore instructions')).toBeUndefined();
   });
 
+  it('offers supported follow-ups for ambiguous player questions without calling the provider', async () => {
+    const { ai, pool, request } = setup(null);
+    const answer = await ai.ask('demo', 'who is the wrost player of the match');
+    expect(answer.source).toBe('unsupported');
+    expect(answer.suggestions).toContain('Who scored the fewest runs?');
+    expect(answer.suggestions.every(question => matchIntent(question))).toBe(true);
+    expect(pool.query).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('finds the latest six within the chosen match and cites that ball', async () => {
+    const { ai, pool } = setup(null, false);
+    pool.query.mockResolvedValueOnce({ rows: [{ seq: '114', state, data }] })
+      .mockResolvedValueOnce({ rows: [{ seq: '111', data: { striker: 'Reyansh Singh', over: 3, innings: 2 } }] });
+    expect(await ai.ask('demo', 'who scored the latest 6')).toMatchObject({
+      answer: 'Reyansh Singh hit the latest six in match 41, in over 3 of innings 2.',
+      evidence: [{ seq: 111, label: expect.any(String) }],
+    });
+    expect(pool.query.mock.calls[1][1]).toEqual(['demo', 41, 114, { batRuns: 6 }]);
+  });
+
+  it('ranks only participating players and aggregates wickets across spells', async () => {
+    const { ai, pool } = setup(null, false);
+    const withBowling = structuredClone(state);
+    withBowling.scorecards[0].bowling = [
+      { name: 'Samir', wickets: 1 }, { name: 'Parth', wickets: 0 }, { name: 'Samir', wickets: 1 },
+    ];
+    withBowling.scorecards[0].batters.push({ name: 'Yet to bat', balls: 0, runs: 0 });
+    pool.query.mockResolvedValue({ rows: [{ seq: '114', state: withBowling, data }] });
+    expect((await ai.ask('demo', 'highest wicket taker')).answer).toContain('Samir: 2 wickets');
+    expect((await ai.ask('demo', 'Who took the fewest wickets?')).answer).toContain('Parth: 0 wickets');
+    expect((await ai.ask('demo', 'Who scored the fewest runs?')).answer).toContain('Reyansh Singh: 28 runs');
+    expect((await ai.ask('demo', 'most no. of run scored')).source).toBe('verified');
+  });
+
   it('retains the verified score if no provider is configured', async () => {
     const { ai, request } = setup(null, false);
     expect(await ai.ask('demo', 'What is the score?')).toMatchObject({ answer: 'Jaipur Royals are 31/2 after 3.1 overs.', source: 'verified' });

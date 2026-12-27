@@ -257,7 +257,7 @@ function App() {
     <a className="skip-link" href="#main-content">Skip to match content</a>
     <header className="site-header"><div className="frame header-content">
       <a className="brand" href="#live" aria-label="Krikbuzz Live home">
-        <span className="brand-mark"><Activity size={23} strokeWidth={2.7} /></span>
+        <img className="brand-mark" src="/krikbuzz-cricket.svg" width="36" height="36" alt="" />
         <span>Krikbuzz <span className="brand-live">Live</span></span>
       </a>
       <div className="header-actions">
@@ -307,7 +307,7 @@ function App() {
         </aside>
       </div>
     </main>
-    <footer className="frame site-footer"><span>Krikbuzz Live</span><span>Simulated cricket · Match data updates every delivery</span></footer>
+    <footer className="frame site-footer"><span>Krikbuzz Live</span><span>Unofficial cricket simulation · Fictional player lineups</span></footer>
     <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={saveAuth} />
   </>;
 }
