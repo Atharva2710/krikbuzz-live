@@ -180,6 +180,8 @@ tbody th { font-weight: 650; }
 dialog { box-sizing: border-box; position: fixed; inset: 0; width: min(400px, calc(100vw - 28px)); max-height: calc(100dvh - 26px); overflow: auto; margin: auto; padding: 21px; border: 1px solid #e8e3f8; border-radius: 16px; background: white; color: var(--ink); box-shadow: 0 20px 60px #17152b55; }
 dialog::backdrop { background: #141426b2; }
 dialog h2 { font-size: 1.3rem; padding-right: 31px; }
+.install-dialog ol { list-style: decimal; padding-left: 1.3rem; margin: 12px 0 0; font-size: .92rem; }
+.install-dialog li + li { margin-top: 6px; }
 .dialog-close { position: absolute; top: 12px; right: 12px; }
 .auth-form { display: grid; gap: 10px; margin-top: 13px; }
 .auth-form label { display: grid; gap: 4px; color: #45405c; font-size: .82rem; font-weight: 680; }
@@ -191,7 +193,8 @@ dialog h2 { font-size: 1.3rem; padding-right: 31px; }
   .match-hero { padding: 12px; }
   .hero-kicker { gap: 5px; font-size: .59rem; }
   .team-badge { min-width: 32px; height: 32px; }
-  .install-button { display: none; }
+  .header-actions { gap: 6px; }
+  .install-button span { display: none; }
 }
 
 @media (min-width: 580px) {

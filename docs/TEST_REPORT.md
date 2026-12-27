@@ -160,3 +160,5 @@ Manual acceptance remains for actual wicket push receipt, phone microphone and s
 ## Scoreboard layout
 
 Desktop and mobile Chromium each passed the focused scoreboard regression against the locally built web app with fixture match data. The check covers 320, 679, 680 and 1440 CSS pixel viewports, both official crest images and square badge dimensions, full team names, a three-digit score, the yet-to-bat state, the layout breakpoint and horizontal overflow.
+
+The Safari install guide passed in desktop and mobile Chromium with Safari user-agent fixtures, including at 320 CSS pixels. Checks covered the Mac Dock path, the iPhone Home Screen path, icon metadata, keyboard dismissal and return of focus. The system-level install remains a device check.

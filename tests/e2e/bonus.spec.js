@@ -1,6 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
+test('shows Safari install steps, including on narrow screens', async ({ page, isMobile }) => {
+  await page.addInitScript(mobile => {
+    const userAgent = mobile
+      ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Mobile Safari/604.1'
+      : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.0 Safari/605.1.15';
+    Object.defineProperty(navigator, 'userAgent', { value: userAgent });
+  }, isMobile);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/cricket-icon-192.png');
+  const install = page.getByRole('button', { name: 'Install Krikbuzz Live' });
+  await expect(install).toBeVisible();
+  await install.click();
+  const dialog = page.getByRole('dialog', { name: 'Install Krikbuzz Live' });
+  await expect(dialog.getByText(isMobile ? 'Add to Home Screen' : 'Add to Dock', { exact: true })).toBeVisible();
+  if (isMobile) await expect(dialog.getByText('Open as Web App', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(install).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+});
+
 test('submits a browser-mocked voice transcript to the real Ask endpoint', async ({ page }) => {
   await page.addInitScript(() => {
     window.SpeechRecognition = class {
