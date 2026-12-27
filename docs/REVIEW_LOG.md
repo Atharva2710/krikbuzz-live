@@ -88,3 +88,7 @@ Independent review found three cutover blockers. Reservations excluded the outpu
 ## Cricket history and production cutover
 
 Independent architecture review approved the bounded history API and immutable score snapshots after the UI was corrected to hide later match results during earlier replay and to stabilize paginated browsing across live rollover. Independent QA verified a locally stored over and signed-out public desktop and mobile replay, Match Info and offline restoration. The production rollout and contract checks used the exact reviewed tree from PR #23. [Measured production results](TEST_REPORT.md#final-production-cutover)
+
+## Submission review
+
+An independent read-only review verified that the stadium and fictional portrait images match the original ImageGen outputs. The official IPL crest source was identified and the owner confirmed public distribution permission. The release notes now link the provenance, the vendored skill attribution and the Lucide and Feather license notices. The public organizer rules corroborate the repository, live URL and three-line description fields. The signed-in form and complete challenge brief remain an owner check.
