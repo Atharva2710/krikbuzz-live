@@ -1,10 +1,10 @@
 # Krikbuzz Live
 
-Follow a continuous cricket exhibition with a live scorecard, ordered commentary and an over-by-over prediction game. Ask questions grounded in the score, compare the fan leaderboard, and revisit the score at any delivery.
+Follow a continuous cricket exhibition with a live scorecard, ordered commentary and an over-by-over prediction game. Ask questions grounded in the score, compare the fan leaderboard, and revisit completed matches by innings, over, and ball. The live feed includes stored over summaries and on-demand delivery audio.
 
 ## Deployment
 
-The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. See the [AWS runbook](docs/AWS_DEPLOYMENT.md), [deployment evidence](docs/TEST_REPORT.md) and [Sarvam cutover procedure](docs/SARVAM_AI.md#final-release-cutover).
+The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. The deployed worker enriches new deliveries asynchronously with Sarvam from the release cutoff. Voice synthesis runs on demand. See the [AWS runbook](docs/AWS_DEPLOYMENT.md), [final production evidence](docs/TEST_REPORT.md#final-production-cutover) and [Sarvam cutover procedure](docs/SARVAM_AI.md#final-release-cutover).
 
 ## Run locally
 
