@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../apps/api/app.js';
 import { mountRoutes } from '../../apps/api/routes.js';
 import { applyDelivery, initialState } from '../../apps/api/cricket.js';
+import { createAdvanceBuffer } from '../../apps/worker/advance.js';
+import { enrichBatch } from '../../apps/worker/index.js';
 import { createDelivery, readBalls } from '../../apps/api/store.js';
 
 const database = process.env.QA_TRANSACTION_DATABASE_URL;
@@ -94,6 +96,79 @@ describe.runIf(Boolean(database))('persistent cricket transaction boundaries', (
     ]);
     const { rows: events } = await pool.query("SELECT event->>'type' AS type, (event->>'seq')::int AS seq FROM outbox ORDER BY id");
     expect(events).toEqual([{ type: 'leaderboard', seq: 31 }, { type: 'ball', seq: 31 }, { type: 'ball', seq: 32 }]);
+  });
+
+  it('prepares twelve deliveries privately and publishes commentary with each committed score', async () => {
+    const provider = { json: vi.fn(async () => ({ reactions: Array(12).fill(1) })) };
+    const advance = createAdvanceBuffer(provider);
+    const first = await createDelivery(pool, 'demo', { force: true });
+    await advance.committed(first);
+    expect(provider.json.mock.calls[0][1].balls).toHaveLength(12);
+    expect(await readBalls(pool, 'demo', 0)).toHaveLength(1);
+    const { rows: [before] } = await pool.query('SELECT count(*)::int AS count FROM outbox');
+    expect(before.count).toBe(1);
+    for (let i = 0; i < 12; i++) {
+      const ball = await createDelivery(pool, 'demo', { force: true, advance });
+      expect(ball.commentarySource).toBe('ai');
+      expect(ball.commentary).toContain(ball.striker);
+      expect(ball.commentary).toContain(ball.bowler);
+      await advance.committed(ball);
+    }
+    expect(provider.json).toHaveBeenCalledTimes(2);
+    const replay = await readBalls(pool, 'demo', 1);
+    expect(replay).toHaveLength(12);
+    expect(replay.every(ball => ball.commentarySource === 'ai')).toBe(true);
+    const forced = await createDelivery(pool, 'demo', { force: true });
+    const after = await createDelivery(pool, 'demo', { force: true, advance });
+    expect(after.seq).toBe(forced.seq + 1);
+    expect(after.commentarySource).toBe('verified');
+  });
+
+  it('keeps prepared commentary on an innings ending and recovers its summary once', async () => {
+    let state = initialState();
+    for (let i = 0; i < 29; i++) state = applyDelivery(state, { batRuns: 1 }).state;
+    await pool.query("UPDATE matches SET state=$1,last_seq=29 WHERE id='demo'", [state]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const advance = createAdvanceBuffer({ json: async () => ({ reactions: Array(12).fill(0) }) });
+    await advance.committed({ seq: 29, state });
+    const end = await createDelivery(pool, 'demo', { force: true, advance });
+    expect(end).toMatchObject({ inningsEnded: true, commentarySource: 'ai' });
+    const provider = { json: vi.fn(async () => ({ reactions: [], highlights: [[0, 1, 2]] })) };
+    await enrichBatch(pool, provider, 12);
+    await enrichBatch(pool, provider, 12);
+    expect(provider.json).toHaveBeenCalledTimes(1);
+    expect(provider.json.mock.calls[0][1].balls).toEqual([]);
+    const { rows } = await pool.query("SELECT event->>'type' AS type FROM outbox ORDER BY id");
+    expect(rows.map(row => row.type)).toEqual(['ball', 'summary']);
+    expect((await readBalls(pool, 'demo', 29))[0].commentary).toBe(end.commentary);
+  });
+
+  it('does not wait for the provider to commit a score', async () => {
+    let complete;
+    const response = new Promise(resolve => { complete = resolve; });
+    const advance = createAdvanceBuffer({ json: () => response });
+    const first = await createDelivery(pool, 'demo', { force: true });
+    const preparing = advance.committed(first);
+    const next = await createDelivery(pool, 'demo', { force: true, advance });
+    expect(next.commentarySource).toBe('verified');
+    await advance.committed(next);
+    complete({ reactions: Array(12).fill(1) });
+    await preparing;
+    const third = await createDelivery(pool, 'demo', { force: true, advance });
+    expect(third.commentarySource).toBe('ai');
+  });
+
+  it('falls back to scorebook text when advance commentary is invalid or unavailable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const json of [async () => ({ reactions: Array(11).fill(1) }), async () => { throw new Error('offline'); }]) {
+      const advance = createAdvanceBuffer({ json });
+      const first = await createDelivery(pool, 'demo', { force: true });
+      await advance.committed(first);
+      const next = await createDelivery(pool, 'demo', { force: true, advance });
+      expect(next.commentarySource).toBe('verified');
+      expect(next.seq).toBe(first.seq + 1);
+    }
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it('pages historical cycles and distinguishes full overs, partial innings endings and repeated ball numbers', async () => {

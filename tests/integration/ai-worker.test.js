@@ -30,7 +30,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql', '008_ai_usage_reservations.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql', '008_ai_usage_reservations.sql', '009_prepared_innings.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }

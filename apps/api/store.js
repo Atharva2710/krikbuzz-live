@@ -46,7 +46,7 @@ export function ballFromRow(row) {
   return {
     ...row.data, seq: Number(row.seq), createdAt: row.created_at,
     commentary: row.commentary || deliveryFact(row.data), commentarySource: row.commentary_source || 'verified',
-    ...(Number(row.ai_attempts) >= 3 ? { commentaryFailed: true } : {}),
+    ...(!row.commentary && Number(row.ai_attempts) >= 3 ? { commentaryFailed: true } : {}),
   }
 }
 
@@ -59,7 +59,7 @@ export async function readBalls(pool, matchId, since, through = Number.MAX_SAFE_
   return result.rows.map(ballFromRow)
 }
 
-export async function createDelivery(pool, matchId, { force = false } = {}) {
+export async function createDelivery(pool, matchId, { force = false, advance } = {}) {
   return transaction(pool, async client => {
     const result = await client.query(
       `SELECT last_seq,state,last_ball_at IS NULL OR
@@ -84,10 +84,14 @@ export async function createDelivery(pool, matchId, { force = false } = {}) {
         }
       }
     }
-    const data = applyDelivery(previous, randomOutcome())
+    const prepared = advance?.next(seq)
+    const data = applyDelivery(previous, prepared?.outcome ?? randomOutcome())
+    const commentary = prepared?.commentary(data) ?? null
     const saved = await client.query(
-      'INSERT INTO balls(match_id,seq,data) VALUES($1,$2,$3) RETURNING seq,data,created_at,commentary,commentary_source',
-      [matchId, seq, data],
+      `INSERT INTO balls(match_id,seq,data,commentary,commentary_source,ai_retry_after)
+       VALUES($1,$2,$3,$4,$5,CASE WHEN $6::boolean THEN clock_timestamp() END)
+       RETURNING seq,data,created_at,commentary,commentary_source`,
+      [matchId, seq, data, commentary, commentary ? 'ai' : null, Boolean(commentary && data.inningsEnded)],
     )
     await client.query('UPDATE matches SET last_seq=$2,state=$3,last_ball_at=$4 WHERE id=$1',
       [matchId, seq, data.state, saved.rows[0].created_at])

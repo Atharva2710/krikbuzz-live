@@ -1,9 +1,10 @@
+import { createAdvanceBuffer } from './advance.js';
 import { transaction } from '../api/store.js';
 import { BudgetExhausted, createBudget } from './budget.js';
 import { Queue, Worker } from 'bullmq';
 import { boundedInteger, createProvider, InvalidAIOutput, ProviderUnavailable } from './provider.js';
 import { commentaryMode, commentaryDemandKey } from './commentary-mode.js';
-import { deliveryFact, metricCandidates, outcomeOf, reactions, tallySQL } from './facts.js';
+import { selectCommentary, metricCandidates, outcomeOf, reactions, tallySQL } from './facts.js';
 
 const commentaryPolicy = `
 You are a short-form cricket commentator. Compose a grounded highlight line per supplied delivery
@@ -16,21 +17,7 @@ Provide one reaction index in order per ball and one highlight list per innings.
 No free text, new facts, omitted deliveries, or extra indexes.
 `.trim();
 
-export function selectCommentary(ball, choice) {
-  const choices = reactions[outcomeOf(ball)];
-  if (!Number.isInteger(choice) || !Object.hasOwn(choices, choice)) return null;
-  const card = ball.state?.scorecards?.[ball.innings - 1];
-  const score = card ? ` ${card.runs}/${card.wickets} after ${card.overs} overs.` : '';
-  const ballsLeft = card && ball.state.oversLimit * 6 - card.legal;
-  const runsNeeded = card && ball.state.target - card.runs;
-  const chase = ball.innings === 2 && !ball.inningsEnded && ballsLeft > 0 && runsNeeded > 0
-    ? ` ${runsNeeded} needed from ${ballsLeft} legal balls.` : '';
-  const partnership = card && (card.wickets === 0 || card.lastWicket)
-    ? card.runs - (card.lastWicket?.runs ?? 0) : 0;
-  const stand = !chase && !ball.wicket && ball.overEnded && partnership >= 10
-    ? ` This stand has added ${partnership} runs.` : '';
-  return `${choices[choice]} ${deliveryFact(ball)}${score}${chase}${stand}`;
-}
+export { selectCommentary } from './facts.js';
 
 export function selectHighlights(candidates, indexes) {
   if (!Array.isArray(indexes) || indexes.length !== 3 || new Set(indexes).size !== 3) return null;
@@ -54,7 +41,7 @@ async function factsForInnings(pool, { match_id: matchId, seq, data }) {
 
 async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
   await transaction(pool, async client => {
-    await client.query(`
+    if (updates.length) await client.query(`
       WITH changed AS (
         UPDATE balls AS b
         SET commentary = batch.commentary, commentary_source = 'ai', ai_retry_after = NULL
@@ -67,7 +54,7 @@ async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
         'type', 'commentary', 'seq', seq, 'commentary', commentary, 'commentarySource', 'ai'
       ) FROM changed
     `, [JSON.stringify(updates)]);
-    await client.query(`
+    if (summaries.length) await client.query(`
       WITH inserted AS (
         INSERT INTO innings_summaries (match_id, cycle, inning, end_seq, highlights, source)
         SELECT match_id, cycle, inning, end_seq, highlights, 'ai'
@@ -82,16 +69,22 @@ async function storeBatch(pool, updates, summaries, deferred, retryDelayMs) {
         'type', 'summary', 'cycle', cycle, 'innings', inning, 'seq', end_seq, 'highlights', highlights, 'source', 'ai'
       ) FROM inserted
     `, [JSON.stringify(summaries)]);
+    if (summaries.length) await client.query(`
+      UPDATE balls AS b SET ai_retry_after = NULL
+      FROM jsonb_to_recordset($1::jsonb) AS batch(match_id text, end_seq bigint)
+      WHERE b.match_id = batch.match_id AND b.seq = batch.end_seq AND b.ai_retry_after IS NOT NULL
+    `, [JSON.stringify(summaries)]);
     if (deferred.length) await client.query(`
       WITH retried AS (
         UPDATE balls AS b SET ai_attempts = ai_attempts + 1, ai_retry_after = clock_timestamp() + $2::int * interval '1 millisecond'
         FROM jsonb_to_recordset($1::jsonb) AS batch(match_id text, seq bigint)
-        WHERE b.match_id = batch.match_id AND b.seq = batch.seq AND b.commentary IS NULL
-        RETURNING b.match_id, b.seq, b.ai_attempts
+        WHERE b.match_id = batch.match_id AND b.seq = batch.seq
+          AND (b.commentary IS NULL OR b.ai_retry_after IS NOT NULL)
+        RETURNING b.match_id, b.seq, b.ai_attempts, b.commentary
       )
       INSERT INTO outbox(match_id,event)
       SELECT match_id, jsonb_build_object('type','commentary','seq',seq,'commentaryFailed',true)
-      FROM retried WHERE ai_attempts >= 3
+      FROM retried WHERE ai_attempts >= 3 AND commentary IS NULL
     `, [JSON.stringify(deferred), retryDelayMs]);
   });
 }
@@ -117,10 +110,18 @@ const minimumRetryDelay = 30_000;
 
 export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRetryDelay, recentSince = null, continuousSince = null) {
   const { rows } = recentSince === null ? await pool.query(`
-    SELECT match_id, seq, data FROM balls
-    WHERE commentary IS NULL AND ai_attempts < 3 AND ($2::timestamptz IS NULL OR created_at >= $2)
-      AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
-    ORDER BY COALESCE(ai_retry_after, created_at), seq, match_id LIMIT $1
+    WITH pending AS (
+      SELECT match_id, seq, data, COALESCE(ai_retry_after, created_at) AS due, false AS summary_only FROM balls
+      WHERE commentary IS NULL AND ai_attempts < 3 AND ($2::timestamptz IS NULL OR created_at >= $2)
+        AND COALESCE(ai_retry_after, created_at) <= statement_timestamp()
+      ORDER BY due, seq, match_id LIMIT $1
+    ), endings AS (
+      SELECT match_id, seq, data, ai_retry_after AS due, true AS summary_only FROM balls
+      WHERE commentary IS NOT NULL AND ai_attempts < 3 AND ($2::timestamptz IS NULL OR created_at >= $2)
+        AND ai_retry_after <= statement_timestamp() AND data @> '{"inningsEnded":true}'::jsonb
+      ORDER BY due, seq, match_id LIMIT $1
+    )
+    SELECT * FROM pending UNION ALL SELECT * FROM endings ORDER BY due, seq, match_id LIMIT $1
   `, [size, continuousSince]) : await pool.query(`
     WITH archived_ending AS (
       SELECT match_id, seq, data FROM balls
@@ -136,22 +137,31 @@ export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRe
     SELECT * FROM recent UNION ALL SELECT * FROM archived_ending
   `, [size, recentSince]);
   if (!rows.length) return 0;
+  const deliveries = rows.filter(row => !row.summary_only);
   const endings = rows.filter(ball => ball.data.inningsEnded);
   const candidates = await Promise.all(endings.map(row => factsForInnings(pool, row)));
   let response;
   try {
-    response = await provider.json(commentaryPolicy, {
-      reactions,
-      balls: rows.map(({ data }) => {
+    const summaryOnly = deliveries.length === 0;
+    const policy = summaryOnly
+      ? 'Pick three distinct zero-based highlight indexes per innings. Return reactions as an empty array and highlights as one array of three indexes per innings.'
+      : commentaryPolicy;
+    response = await provider.json(policy, {
+      ...(summaryOnly ? {} : { reactions }),
+      balls: deliveries.map(({ data }) => {
         const card = data.state?.scorecards?.[data.innings - 1];
         return [outcomeOf(data), data.runs, data.extra, card?.runs, card?.wickets, data.state?.target];
       }),
       innings: candidates,
-    }, { maxTokens: 80 + rows.length * 6 + endings.length * 20, schema: enrichmentSchema(rows.length, candidates), operation: endings.length ? 'commentary_with_summary' : 'commentary' });
+    }, {
+      maxTokens: 80 + deliveries.length * 6 + endings.length * 20,
+      schema: enrichmentSchema(deliveries.length, candidates),
+      operation: summaryOnly ? 'summary' : endings.length ? 'commentary_with_summary' : 'commentary',
+    });
   } catch (error) {
     if (!(error instanceof InvalidAIOutput)) throw error;
   }
-  const reactionsAlign = Array.isArray(response?.reactions) && response.reactions.length === rows.length;
+  const reactionsAlign = Array.isArray(response?.reactions) && response.reactions.length === deliveries.length;
   const highlightsAlign = Array.isArray(response?.highlights) && response.highlights.length === endings.length;
   const highlightsByDelivery = new Map();
   if (highlightsAlign) {
@@ -162,15 +172,16 @@ export async function enrichBatch(pool, provider, size, retryDelayMs = minimumRe
   const updates = [];
   const summaries = [];
   const deferred = [];
-  for (const [index, row] of rows.entries()) {
+  let index = 0;
+  for (const row of rows) {
     const { match_id, seq, data } = row;
-    const commentary = reactionsAlign && selectCommentary(data, response.reactions[index]);
+    const commentary = !row.summary_only && reactionsAlign && selectCommentary(data, response.reactions[index++]);
     const highlights = highlightsByDelivery.get(row);
-    if (!commentary || (data.inningsEnded && !highlights)) {
+    if ((!row.summary_only && !commentary) || (data.inningsEnded && !highlights)) {
       deferred.push({ match_id, seq });
       continue;
     }
-    updates.push({ match_id, seq, commentary });
+    if (commentary) updates.push({ match_id, seq, commentary });
     if (highlights) summaries.push({ match_id, cycle: data.cycle, inning: data.innings, end_seq: seq, highlights });
   }
   await storeBatch(pool, updates, summaries, deferred, retryDelayMs);
@@ -195,6 +206,8 @@ export function startAI({ pool, redis, env = process.env }) {
     return { enabled: false, ready: Promise.resolve(), close: async () => {} };
   }
 
+  const advance = mode === 'continuous' && env.AI_PREPARE_AHEAD === 'true'
+    ? createAdvanceBuffer(provider) : null;
   const interval = boundedInteger(env.AI_BATCH_INTERVAL_MS, 90000, 1000, 900000);
   const every = mode === 'demand' ? Math.min(interval, 60000) : interval;
   const size = boundedInteger(env.AI_BATCH_SIZE, 40, 1, 100);
@@ -253,6 +266,7 @@ export function startAI({ pool, redis, env = process.env }) {
 
   return {
     enabled: true,
+    advance,
     ready,
     async close() {
       closed = true;
