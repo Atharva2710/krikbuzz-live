@@ -170,7 +170,7 @@ export function MatchInfo({ state }) {
       <h3>Playing XI</h3>
       <div className="playing-elevens">
         {teams.map((team, index) => <section key={team.short ?? index} aria-label={team.name + ' playing XI'}>
-          <h4><TeamBadge short={team.short} side={index} /> {team.name}</h4>
+          <h4><TeamBadge short={team.short} /> {team.name}</h4>
           {team.players?.length ? <ul>{team.players.map((name, player) =>
             <li key={name}><PlayerPortrait team={index} index={player} name={name} />{name}</li>)}</ul> : <Notice>Lineup unavailable.</Notice>}
         </section>)}
