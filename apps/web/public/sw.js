@@ -1,4 +1,5 @@
 const CACHE = 'krikbuzz-shell-v1';
+const branding = ['/krikbuzz-cricket.svg', '/mi-crest.svg', '/rcb-crest.svg'];
 let shellRevision = 0;
 
 async function saveShell(response, revision) {
@@ -11,7 +12,7 @@ async function saveShell(response, revision) {
     throw new Error('The response does not contain the packaged app entry.');
   }
   const assets = new Set([...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map(match => match[1]));
-  for (const asset of ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png']) assets.add(asset);
+  for (const asset of ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', ...branding]) assets.add(asset);
   const missing = (await Promise.all([...assets].map(async asset => await cache.match(asset) ? null : asset))).filter(Boolean);
   if (missing.length) await cache.addAll(missing);
   if (revision === shellRevision) await cache.put('/', response);
@@ -50,7 +51,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-') || url.pathname === '/stadium.jpg') {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-') || branding.includes(url.pathname) || url.pathname === '/stadium.jpg') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const saved = await cache.match(request);

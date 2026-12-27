@@ -145,7 +145,7 @@ test('selects a completed match and distinct extra deliveries by cricket coordin
     state = delivery.state;
     return { ...delivery, seq: 200 + index, createdAt: '2026-12-26T06:00:00.000Z' };
   });
-  const match = { cycle, teams: state.teams, startedAt: deliveries[0].createdAt, status: 'completed', result: 'Jaipur Royals won by 9 wickets' };
+  const match = { cycle, teams: state.teams, startedAt: deliveries[0].createdAt, status: 'completed', result: 'Royal Challengers Bengaluru won by 9 wickets' };
   await page.route(url => url.pathname === history, route => route.fulfill({ json: { cycles: [match], nextBefore: null } }));
   await page.route(url => url.pathname === history + '/' + cycle, route => route.fulfill({ json: {
     match, innings: [{ innings: 1, overs: [{ over: 1, firstSeq: 200, lastSeq: 207, overEnded: true, inningsEnded: false }] }],

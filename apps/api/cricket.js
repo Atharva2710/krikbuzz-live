@@ -1,11 +1,11 @@
 const TEAMS = [
   {
-    name: 'Mumbai Mariners', short: 'MUM',
+    name: 'Mumbai Indians', short: 'MI',
     players: ['Aarav More', 'Kunal Naik', 'Rohan Desai', 'Sahil Rao', 'Vihaan Shah',
       'Dev Patil', 'Om Kulkarni', 'Kabir Joshi', 'Nikhil Pawar', 'Arjun Jadhav', 'Ishaan Bhat'],
   },
   {
-    name: 'Jaipur Royals', short: 'JAI',
+    name: 'Royal Challengers Bengaluru', short: 'RCB',
     players: ['Aditya Rathore', 'Reyansh Singh', 'Dhruv Mehta', 'Yash Sharma', 'Aman Saini',
       'Rudra Yadav', 'Manav Chauhan', 'Neel Vyas', 'Viraj Solanki', 'Parth Jain', 'Samir Khan'],
   },

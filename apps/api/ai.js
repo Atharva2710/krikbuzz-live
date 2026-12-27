@@ -24,8 +24,13 @@ const questions = [
   ['rate', /(?:what (?:is|s) (?:the )?)?(?:current )?run rate|rr|crr/],
   ['score', /(?:what (?:is|s) (?:the )?)?(?:current |live )?score|score update|what (?:is|s) the score now/],
   ['lastBall', /what happened (?:on|in) the (?:last|latest) (?:ball|delivery)|(?:last|latest) (?:ball|delivery)/],
+  ['latestSix', /(?:who (?:hit|scored) (?:the )?(?:latest|last) (?:six|6)|(?:last|latest) (?:six|6))/],
+  ['latestFour', /(?:who (?:hit|scored) (?:the )?(?:latest|last) (?:four|4)|(?:last|latest) (?:four|4))/],
+  ['mostWickets', /(?:who (?:has )?(?:taken|took|got) (?:the )?most wickets|(?:(?:who is|who was) (?:the )?)?(?:highest|leading|top) wicket[ -]taker|most wickets)/],
+  ['fewestWickets', /(?:who (?:has )?(?:taken|took|got) (?:the )?(?:fewest|least) wickets|(?:fewest|least) wickets)/],
+  ['fewestRuns', /(?:who (?:has )?scored (?:the )?(?:fewest|least) runs|(?:fewest|least) runs scored)/],
   ['highestScore', /(?:(?:what is|who has) (?:the )?)?highest (?:individual )?score/],
-  ['batter', /who (?:is|s) (?:the )?(?:top scorer|leading scorer)|top (?:scorer|batter)|who (?:has )?scored (?:the )?most runs/],
+  ['batter', /who (?:is|s) (?:the )?(?:top scorer|leading scorer)|top (?:scorer|batter)|who (?:has )?scored (?:the )?most (?:number of |no\.? of )?runs?|most (?:number of |no\.? of )?runs? scored/],
   ['needed', /how many runs (?:are )?(?:needed|required|left)(?: to win)?|runs (?:needed|required)|(?:what (?:is|s) (?:the )?)?target/],
   ['wickets', /how many wickets(?: (?:have )?fallen)?|wickets/],
   ['sixes', /(?:how many )?sixes(?: have been hit)?/],
@@ -42,11 +47,28 @@ function parseQuestion(question) {
   if (cycle > 2147483647) return {};
   const text = scope ? normalized.slice(0, scope.index) : normalized;
   const intent = questions.find(([, pattern]) => new RegExp(`^(?:${pattern.source})$`).test(text))?.[0];
-  return { intent, cycle, matchWide: Boolean(scope) || intent === 'sixes' || intent === 'fours' };
+  return { intent, cycle, text, matchWide: Boolean(scope) || intent === 'sixes' || intent === 'fours' };
 }
 
 export function matchIntent(question) {
   return parseQuestion(question).intent;
+}
+
+const defaultSuggestions = ['What is the score?', 'Who scored the most runs?', 'Who took the most wickets?', 'Who hit the latest six?'];
+
+function suggestedQuestions(text, cycle) {
+  const ambiguous = /^(?:who (?:is|was) (?:the )?)?(?:best|worst|wrost) (?:player|performer)(?: (?:of|in) (?:the |this )?match)?$/.test(text ?? '');
+  let questions = defaultSuggestions;
+  if (ambiguous) questions = ['Who scored the fewest runs?', 'Who took the fewest wickets?', ...defaultSuggestions.slice(1, 3)];
+  else if (/six|four|boundary/.test(text ?? '')) questions = ['Who hit the latest six?', 'Who hit the latest four?', 'How many boundaries in this match?'];
+  else if (/wicket|bowler/.test(text ?? '')) questions = ['Who took the most wickets?', 'Who took the fewest wickets?', 'How many wickets have fallen?'];
+  return {
+    answer: ambiguous ? 'Best or worst depends on the statistic. Which would you like to compare?'
+      : 'Try one of these questions about the stored match data.',
+    source: 'unsupported',
+    evidence: [],
+    suggestions: cycle ? questions.map(question => question.replace(/(?: in this match)?\?$/, ` in match ${cycle}?`)) : questions,
+  };
 }
 
 function statFor(intent, { state, data }, matchWide) {
@@ -74,11 +96,29 @@ function statFor(intent, { state, data }, matchWide) {
       : `${plural(fours, 'four')} and ${plural(sixes, 'six')}`;
     return matchWide ? `Match ${state.cycle} has ${total}${result ? '' : ' so far'}.` : `${team} have hit ${total} in this innings.`;
   }
-  if (intent === 'batter' || intent === 'highestScore') {
+  if (intent === 'mostWickets' || intent === 'fewestWickets') {
+    const totals = new Map();
+    for (const inningsCard of scorecards) {
+      for (const bowler of inningsCard?.bowling ?? []) {
+        if (!bowler?.name) continue;
+        totals.set(bowler.name, (totals.get(bowler.name) ?? 0) + bowler.wickets);
+      }
+    }
+    if (!totals.size) return 'No one has bowled yet.';
+    const fewest = intent === 'fewestWickets';
+    const count = (fewest ? Math.min : Math.max)(...totals.values());
+    const names = [...totals].filter(([, wickets]) => wickets === count).map(([name]) => name);
+    if (!fewest && count === 0) return 'No bowler has taken a wicket yet.';
+    return `${names.join(', ')}: ${plural(count, 'wicket')} (${fewest ? 'fewest' : 'most'} among players who bowled in match ${state.cycle}${result ? '' : ' so far'}).`;
+  }
+  if (intent === 'batter' || intent === 'highestScore' || intent === 'fewestRuns') {
     const batters = scorecards.flatMap(scorecard => scorecard?.batters ?? []).filter(batter => batter?.balls || batter?.runs);
-    const best = Math.max(0, ...batters.map(batter => batter.runs));
+    if (!batters.length) return 'No batter has faced a delivery yet.';
+    const best = (intent === 'fewestRuns' ? Math.min : Math.max)(...batters.map(batter => batter.runs));
     const leaders = batters.filter(batter => batter.runs === best);
-    if (!leaders.length) return 'No batter has faced a delivery yet.';
+    if (intent === 'fewestRuns') {
+      return `${leaders.map(batter => batter.name).join(', ')}: ${plural(best, 'run')} (fewest among players who batted in match ${state.cycle}${result ? '' : ' so far'}).`;
+    }
     if (intent === 'highestScore') {
       const names = leaders.map(batter => batter.name).join(', ');
       return `The highest individual score in match ${state.cycle}${result ? '' : ' so far'} is ${plural(best, 'run')} by ${names}.`;
@@ -164,10 +204,8 @@ export function createAI({ pool, redis, env = process.env, request }) {
     },
 
     async ask(matchId, question) {
-      const { intent, cycle, matchWide } = parseQuestion(question);
-      if (!intent) {
-        return { answer: 'Ask about the live score, run rate, target, latest ball, wickets, fours, sixes, boundaries, extras, highest individual score, top scorer or result.', source: 'unsupported', evidence: [] };
-      }
+      const { intent, cycle, text, matchWide } = parseQuestion(question);
+      if (!intent) return suggestedQuestions(text, cycle);
       const { rows: [row] } = cycle !== null ? await pool.query(`
         SELECT data->'state' AS state, seq, data FROM balls
         WHERE match_id=$1 AND (data->>'cycle')::int=$2
@@ -182,6 +220,19 @@ export function createAI({ pool, redis, env = process.env, request }) {
         source: 'verified', evidence: [],
       };
       const seq = Number(row.seq);
+      if (intent === 'latestSix' || intent === 'latestFour') {
+        const runs = intent === 'latestSix' ? 6 : 4;
+        const { rows: [boundary] } = await pool.query(`
+          SELECT seq, data FROM balls
+          WHERE match_id=$1 AND (data->>'cycle')::int=$2 AND seq<=$3 AND data @> $4::jsonb
+          ORDER BY (data->>'innings')::int DESC, seq DESC LIMIT 1
+        `, [matchId, row.state.cycle, seq, { batRuns: runs }]);
+        if (!boundary) return { answer: `No ${runs === 6 ? 'six' : 'four'} has been hit in match ${row.state.cycle}.`, source: 'verified', evidence: [] };
+        const boundarySeq = Number(boundary.seq);
+        const fact = `${boundary.data.striker} hit the latest ${runs === 6 ? 'six' : 'four'} in match ${row.state.cycle}, in over ${boundary.data.over} of innings ${boundary.data.innings}.`;
+        return formatAnswer(`ai:ask:v3:${provider.id}:${matchId}:${boundarySeq}:${intent}`, intent, fact,
+          [{ seq: boundarySeq, label: `Boundary at delivery #${boundarySeq}` }]);
+      }
       const fact = statFor(intent, row, matchWide);
       return formatAnswer(`ai:ask:v2:${provider.id}:${matchId}:${seq}:${intent}:${matchWide}`, intent, fact, [{ seq, label: `Scorebook at delivery #${seq}` }]);
     },
