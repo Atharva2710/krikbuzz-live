@@ -20,6 +20,7 @@ export function createBudget(pool, env) {
     z.iso.datetime({ offset: true }).safeParse(value).success && Number.isFinite(Date.parse(value))
   );
   const enabled = Boolean(pool && scope && Number.isSafeInteger(limit) && limit > 0 &&
+    (!required || (expires !== null && ratesValidUntil !== null)) &&
     cutoffValid(expires) && cutoffValid(ratesValidUntil) &&
     (warning === null || (Number.isSafeInteger(warning) && warning > 0 && warning < limit)));
   if (!enabled) console.warn('AI spending budget configuration is invalid; provider calls are paused.');

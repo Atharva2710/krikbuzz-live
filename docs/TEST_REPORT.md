@@ -133,3 +133,5 @@ Two additional browser regressions passed after disconnect. The browser requeste
 Local verification passed 19 targeted auth, Sarvam, grounding and transaction unit tests and all 13 AI worker integration tests against disposable PostgreSQL and Redis. Cases covered concurrent reservation and reconciliation, overage accounting, retention of uncertain holds, one persisted warning, campaign and verified-price cutoffs, and admin authorization based on the current database role. A successful voice response records estimated units, while an unsuccessful request retains its full hold. Provider calls used fixtures throughout this test run.
 
 The administrator report marks calls with unsettled telemetry as unreconciled, which includes in-flight calls. It displays application-estimated costs. Existing aggregated usage remains part of the ceiling and does not gain fabricated historical reservation records.
+
+Production Sarvam requires a campaign end and a verified pricing cutoff before admitting paid calls. The focused unit regression removes each setting in turn and verifies that the ledger rejects the call before reaching PostgreSQL.
