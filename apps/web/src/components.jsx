@@ -430,7 +430,7 @@ export function AskCard({ auth, onOpenEvidence }) {
 
   return <section className="panel feature-panel" aria-labelledby="ask-heading">
     <div className="section-title"><span className="tile-icon"><Sparkles size={19} /></span><div><h2 id="ask-heading">Ask the match</h2><p className="muted">Answers backed by match data</p></div></div>
-    <div className="question-chips">{['What is the score?', 'How many wickets have fallen?'].map(text =>
+    <div className="question-chips">{['What is the score?', 'How many wickets have fallen?', 'Highest individual score of match'].map(text =>
       <button type="button" className="question-chip" key={text} disabled={busy} onClick={() => ask(text)}>{text}</button>)}</div>
     <form className="input-row" onSubmit={event => { event.preventDefault(); ask(question); }}>
       <label className="sr-only" htmlFor="match-question">Ask a match question</label>

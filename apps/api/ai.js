@@ -24,6 +24,7 @@ const questions = [
   ['rate', /(?:what (?:is|s) (?:the )?)?(?:current )?run rate|rr|crr/],
   ['score', /(?:what (?:is|s) (?:the )?)?(?:current |live )?score|score update|what (?:is|s) the score now/],
   ['lastBall', /what happened (?:on|in) the (?:last|latest) (?:ball|delivery)|(?:last|latest) (?:ball|delivery)/],
+  ['highestScore', /(?:(?:what is|who has) (?:the )?)?highest (?:individual )?score/],
   ['batter', /who (?:is|s) (?:the )?(?:top scorer|leading scorer)|top (?:scorer|batter)|who (?:has )?scored (?:the )?most runs/],
   ['needed', /how many runs (?:are )?(?:needed|required|left)(?: to win)?|runs (?:needed|required)|(?:what (?:is|s) (?:the )?)?target/],
   ['wickets', /how many wickets(?: (?:have )?fallen)?|wickets/],
@@ -36,7 +37,7 @@ const questions = [
 
 function parseQuestion(question) {
   const normalized = question.toLowerCase().trim().replace(/\b(what|who)['’]s\b/g, '$1 is').replace(/[?!.]+$/, '').replace(/\s+/g, ' ').replace(/ so far$/, '');
-  const scope = normalized.match(/ (?:in|for) (?:this |the )?match(?: ([1-9]\d{0,9}))?$/);
+  const scope = normalized.match(/ (?:in|for|of) (?:this |the )?match(?: ([1-9]\d{0,9}))?$/);
   const cycle = scope?.[1] ? Number(scope[1]) : null;
   if (cycle > 2147483647) return {};
   const text = scope ? normalized.slice(0, scope.index) : normalized;
@@ -73,11 +74,15 @@ function statFor(intent, { state, data }, matchWide) {
       : `${plural(fours, 'four')} and ${plural(sixes, 'six')}`;
     return matchWide ? `Match ${state.cycle} has ${total}${result ? '' : ' so far'}.` : `${team} have hit ${total} in this innings.`;
   }
-  if (intent === 'batter') {
+  if (intent === 'batter' || intent === 'highestScore') {
     const batters = scorecards.flatMap(scorecard => scorecard?.batters ?? []).filter(batter => batter?.balls || batter?.runs);
     const best = Math.max(0, ...batters.map(batter => batter.runs));
     const leaders = batters.filter(batter => batter.runs === best);
     if (!leaders.length) return 'No batter has faced a delivery yet.';
+    if (intent === 'highestScore') {
+      const names = leaders.map(batter => batter.name).join(', ');
+      return `The highest individual score in match ${state.cycle}${result ? '' : ' so far'} is ${plural(best, 'run')} by ${names}.`;
+    }
     return `${leaders.map(batter => batter.name).join(', ')} ${leaders.length === 1 ? 'leads' : 'share the lead'} with ${plural(best, 'run')}.`;
   }
   if (target == null) return 'The target will be set when the first innings ends.';
@@ -161,7 +166,7 @@ export function createAI({ pool, redis, env = process.env, request }) {
     async ask(matchId, question) {
       const { intent, cycle, matchWide } = parseQuestion(question);
       if (!intent) {
-        return { answer: 'Ask about the live score, run rate, target, latest ball, wickets, fours, sixes, boundaries, extras, top scorer or result.', source: 'unsupported', evidence: [] };
+        return { answer: 'Ask about the live score, run rate, target, latest ball, wickets, fours, sixes, boundaries, extras, highest individual score, top scorer or result.', source: 'unsupported', evidence: [] };
       }
       const { rows: [row] } = cycle !== null ? await pool.query(`
         SELECT data->'state' AS state, seq, data FROM balls
