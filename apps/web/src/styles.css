@@ -278,3 +278,5 @@ dialog h2 { font-size: 1.3rem; padding-right: 31px; }
 
 .team-crest img { width: min(100%, 32px); height: auto; }
 .team-badge.team-crest { background: #fff; }
+.score-block > div, .innings-head > div { min-width: 0; }
+.score-team, .innings-head h3 { overflow-wrap: anywhere; }
