@@ -35,6 +35,25 @@ Test names below refer to files under [tests](../tests). Existing results are id
 | D6 failure injection and load evidence | [recovery tests](../tests/integration/recovery.test.js), [load harness](../tests/load/websocket.js) | **Locally verified.** Historical applied fault tests and 50-client run. Neither suite currently blocks CI. | Include meaningful recovery gates, repeat production load and retain evidence. |
 | Release access, HTTPS/WSS, actual external services, 50 clients and uptime through January 31 | [deployment](DEPLOYMENT.md), [submission](SUBMISSION.md), [CI](../.github/workflows/ci.yml) | **Partial.** Local packaged app and test-CA TLS rehearsal passed. Public hosting and production verification are **not started**. The source repository is private by owner instruction. | Verify authorized zero-cost hosting and quota, public HTTPS/WSS, fresh-browser access, backups, live push/voice and judge-accessible submission links. |
 
+## Submission release matrix
+
+This is the current assessment for reviewed application source `2a5307b`. It uses the project’s transcription of the organizer decision board and the owner-supplied bonus excerpt. The complete original problem statement and hidden grader schemas were unavailable. Scope follows the implementation and the [recorded public and CI evidence](TEST_REPORT.md#submission-release-verification).
+
+| Requirement | Implementation and evidence | Remaining verification |
+| --- | --- | --- |
+| M1 | Signup and login, salted scrypt, JWT, guest reads and database-backed fan/admin roles. Public authorization contracts passed. | Organizer-only grader. |
+| M2 | Continuous ordered scoring, persisted extras and player statistics, restart recovery and historical replay. The deployed simulation uses five-over exhibition innings. | Confirm against the full brief whether regulation 20-over innings are required. |
+| M3 | PostgreSQL-backed ordered WSS replay and reconnect. 50 public clients received 800 of 800 frames, p95 310 ms, maximum 690 ms, with zero missing, duplicate or out-of-order frames. | Higher capacity remains unmeasured. |
+| M4 | One pick per fan per over, first-delivery lock, 10/3/0 scoring, live leaderboard and receipt. Public and concurrent transaction tests passed. | Organizer-only grader. |
+| M5 | Authenticated moderated chat, shared five-attempts-per-ten-seconds limit and cross-instance fan-out. Live allowed chat returned 201 and abuse returned 422. | Unavailable moderation fails closed by design. |
+| M6 | Twelve-delivery advance commentary with persisted recovery and evidence-linked Ask. All 120 sampled deliveries had AI commentary. Fresh Ask matched its cited six. | Provider quota and the January price cutoff can pause paid AI. |
+| M7 | Responsive score cards, statistics, navigation, replay, evidence and deployment docs. Latest CI and fresh desktop and phone-width regressions passed. | Manual assistive-technology test. |
+| G1 | Two API and socket replicas using Redis and the same PostgreSQL store. Observed 25 clients per replica and verified failover. | Both replicas share one host. |
+| G2 | Three grounded innings-end highlights. Eight recent summaries had AI source and exactly three entries. | Paid AI depends on provider availability. |
+| B1 wicket push | Implemented. Push key available on public HTTPS and browser subscription controls passed with fixtures. | Actual wicket notification on a physical device. |
+| B2 PWA offline scorecard | Verified on the public build at desktop and phone widths. Safari installation guides verified with Safari user-agent fixtures. | Native Safari install and offline reload on a physical Apple device. |
+| B3 voice Ask | Implemented. Mocked browser voice input, live provider MP3 and WAV transcription verified. | Physical microphone and speaker. |
+
 ## Exact public contracts
 
 | Contract | Implementation | Existing direct test |
@@ -58,7 +77,7 @@ Test names below refer to files under [tests](../tests). Existing results are id
 | M5 chat moderation | Live provider fixture for allowed banter, a blocked threat, and a blocked instruction override. Existing cross-instance chat suite uses mock moderation. |
 | M6 commentary and Ask | Worker database tests cover batching, retry, demand and scheduler recovery. Live fixture verifies valid commentary selection and a grounded score answer with evidence. |
 | G2 innings highlights | Worker database tests persist three highlights. The live fixture returned three valid selections. |
-| Voice bonus | Browser-native voice question tested with a browser fixture. Sarvam synthesis decoded locally and real transcription matched a generated clip. Browser microphone hardware and deployed HTTPS are pending. |
+| Voice bonus | Browser-native voice question tested with a browser fixture. Sarvam synthesis decoded locally and real transcription matched a generated clip. At this fixture checkpoint browser microphone hardware and deployed HTTPS were pending. |
 
 ## Release readiness transaction evidence
 
@@ -79,7 +98,7 @@ Deployment used the release bundle from `505155c` and the later Nginx failover f
 | M3 and G1 | Public secure WebSocket replay and the 50-client delivery and latency check passed. A follow-up run observed 25 connections on each replica. Stopped-replica failover passed. |
 | M4 | Public concurrent submission, prediction lock, scoring and leaderboard contracts passed. |
 | M5 | Public Sarvam moderation accepted benign chat and rejected abuse. Shared limit and peer chat checks use the existing fixture-backed coverage. |
-| M6 | Public grounded Ask matched a persisted snapshot. Demand-driven commentary persisted on EC2. Every-delivery production coverage remains open while demand mode is active. |
+| M6 | Public grounded Ask matched a persisted snapshot. Demand-driven commentary persisted on EC2. Every-delivery coverage was open at this earlier demand-mode checkpoint. |
 | M7 | Signed-out desktop and mobile-emulated access, keyboard navigation, automated accessibility and browser recovery passed. Manual screen-reader and physical mobile checks remain open. |
 | G2 | The public innings summary returned three AI highlights. |
 | B1 | VAPID was configured. Automated Chrome could not register a real push subscription. Device receipt remains open. |
@@ -92,10 +111,10 @@ Deployment used the release bundle from `505155c` and the later Nginx failover f
 | D5 | The on-host health probe confirmed fresh score data and zero outbox backlog. Browser dashboard degradation coverage remains open. |
 | D6 | Public 50-client load, stopped-replica failover and controlled EC2 reboot recovery passed. |
 
-The [final release candidate report](TEST_REPORT.md#final-ai-and-match-centre-release) adds fixture-backed continuous M6 coverage, player and chase presentation for M7, and B3 delivery playback, shared caching and deduplication. Public production verification of the revised build remains a separate gate.
+The [final release candidate report](TEST_REPORT.md#final-ai-and-match-centre-release) adds fixture-backed continuous M6 coverage, player and chase presentation for M7, and B3 delivery playback, shared caching and deduplication. Public production verification followed in the recorded cutover.
 
 
-## Final public release
+## December 27 continuous-mode cutover
 
 The December 27 cutover ran the exact reviewed application tree packaged as `868e2fe`. Earlier baseline rows describe their recorded test scopes. [Final production verification](TEST_REPORT.md#final-production-cutover)
 

@@ -75,7 +75,7 @@ The isolated Compose stack used the prebuilt images, completed migrations and se
 
 ## AWS production deployment before public cutover
 
-The release bundle from `505155c` is running on an Ubuntu 24.04 `t3.small` in Mumbai. AWS confirmed the launched root volume is encrypted 40 GiB gp3 and IMDSv2 is required. Artifact checksums passed on-host. Migrations exited successfully, the loopback reverse proxy returned healthy, and PostgreSQL, Redis, two APIs and the combined simulator/dispatcher/AI worker were running.
+At the pre-cutover checkpoint the release bundle from `505155c` was running on an Ubuntu 24.04 `t3.small` in Mumbai. AWS confirmed the launched root volume is encrypted 40 GiB gp3 and IMDSv2 is required. Artifact checksums passed on-host. Migrations exited successfully, the loopback reverse proxy returned healthy, and PostgreSQL, Redis, two APIs and the combined simulator/dispatcher/AI worker were running.
 
 The private 50-client hosted test split 25/25 between the EC2 API replicas through SSH tunnels for 30 seconds. All 550 expected frames arrived from 11 committed deliveries. There were no missing or duplicate frames, ordering or socket errors, incomplete clients, or samples over one second. Replica 1 measured p50/p95/p99/max 232/378/432/433 ms; replica 2 measured 232/360/433/433 ms. Public HTTPS and WSS measurements came after this pre-cutover run.
 
@@ -100,7 +100,7 @@ December 26, 2026. DuckDNS matched the EC2 IPv4 on authoritative and public reso
 | M3 and G1 realtime | The 30-second public 50-client run received all 550 expected frames, with zero missing or duplicate frames, ordering violations or socket errors. p50/p95/p99/max were 137/216/279/669 ms. A second 15-second sample confirmed 25 simultaneous upstream connections in each replica and all 250 expected frames. |
 | M4 predictions and leaderboard | Public contracts covered concurrent submission, lock, settlement and leaderboard agreement. |
 | M5 chat moderation | Live Sarvam returned HTTP 201 for allowed banter and 422 for an abusive test message. |
-| M6 and G2 AI | Ask returned an AI answer whose score and cited sequence matched the fetched persisted snapshot. Demand-driven commentary persisted on EC2, and the public innings summary returned three AI highlights. Continuous every-delivery commentary was not exercised. Production remains in demand mode. |
+| M6 and G2 AI | Ask returned an AI answer whose score and cited sequence matched the fetched persisted snapshot. Demand-driven commentary persisted on EC2, and the public innings summary returned three AI highlights. Continuous every-delivery commentary was not exercised. The system was in demand mode for this historical test. |
 | M7 responsive and accessible UI | Eight targeted public Playwright checks passed across desktop and Pixel 7 emulation, including automated accessibility. Independent fresh signed-out desktop and mobile-emulated sessions rendered live scores with no JavaScript errors or horizontal overflow. |
 | B2 offline PWA | Public browser reload displayed the saved scorecard offline on both viewport profiles. |
 | B3 voice Ask | Public synthesis produced a 56,842-byte clip. Public Sarvam transcription matched a generated WAV fixture. Physical microphone and speaker checks remain open. |
@@ -112,7 +112,7 @@ After reboot, root disk usage was 3.9 GiB of 38 GiB (11%), and Ubuntu reported 1
 
 The AWS API reported an active Free Plan and $100 displayed credits after launch. Charges may post later. The budget estimate through January 31 remains $32.63 baseline or $38.09 with 50 GB of billable egress, below the $70 ceiling under the documented assumptions. [AWS estimate and assumptions](AWS_DEPLOYMENT.md)
 
-Manual acceptance remains for actual wicket push receipt, physical microphone and playback, evaluator access to the private repository, and approval of any off-host backup transfer. Keep Sarvam in demand mode.
+Manual acceptance remains for actual wicket push receipt, physical microphone and playback, evaluator access to the private repository, and approval of any off-host backup transfer. The later release superseded this demand-mode configuration.
 
 ## Final AI and match centre release
 
@@ -162,3 +162,20 @@ Manual acceptance remains for actual wicket push receipt, phone microphone and s
 Desktop and mobile Chromium each passed the focused scoreboard regression against the locally built web app with fixture match data. The check covers 320, 679, 680 and 1440 CSS pixel viewports, both official crest images and square badge dimensions, full team names, a three-digit score, the yet-to-bat state, the layout breakpoint and horizontal overflow.
 
 The Safari install guide passed in desktop and mobile Chromium with Safari user-agent fixtures, including at 320 CSS pixels. Checks covered the Mac Dock path, the iPhone Home Screen path, icon metadata, keyboard dismissal and return of focus. The system-level install remains a device check.
+
+
+## Submission release verification
+
+December 27, 2026 IST. Both APIs, web and worker run image source `09fe1c5`. Its Git tree equals reviewed main `2a5307b`. [PR #28](https://github.com/Atharva2710/krikbuzz-live/pull/28) was independently reviewed, all 34 browser tests passed, and [main CI](https://github.com/Atharva2710/krikbuzz-live/actions/runs/52095258909) passed. This submission update adds handover documentation and a public frontend license notice. Scoring, API, worker and browser behavior use the same reviewed source.
+
+| Check | Result |
+| --- | --- |
+| Public TLS and WebSocket | Public HTTPS health returned 200. The trusted Let's Encrypt certificate expires March 26, 2027 UTC. A new WSS client resumed from the public head and received deliveries 31177 and 31178 in order. The earlier reviewed 50-client production run remains the load evidence. |
+| Scoreboard, install and offline | Fresh signed-out Chromium contexts at 1280 and 390 CSS px loaded both official crests, fit the viewport, showed the appropriate Mac Dock or iPhone Home Screen instructions with Safari user agents, and reloaded both teams' saved scorecards offline. OS-level Safari installation remains a physical-device check. |
+| Continuous AI and grounding | `AI_PREPARE_AHEAD=true` and continuous Sarvam mode confirmed on the worker. All 120 sampled recent deliveries had AI commentary. The latest eight sample innings summaries each had AI source and exactly three highlights. One bounded public Ask returned AI source and correctly cited the stored six at sequence 31190 in match 522. |
+| Moderation, voice and wicket push | Reused the prior live allow/block moderation and synthesis/transcription measurements. Current public API responses advertise voice and a push public key. CI exercised mocked notification controls and mocked browser voice input. Actual wicket delivery, physical microphone and speaker, and native Safari install are pending device checks. |
+| Hosting and recovery | Mumbai Free Plan active with $99.51 remaining at observation, and plan expiry after January 31. EC2 system and instance checks passed. 40 GiB encrypted gp3, 34 GiB free on the root filesystem, and 1,074 MiB available RAM. Docker and both systemd timers were enabled. Backup and health services last exited successfully. Four private mode-0600 dumps were present and the latest archive listed 51 restore entries on-host. The existing seven-day retention and prior controlled reboot and restore remain the recovery evidence. |
+
+The shared production AI ledger recorded ₹4.9966 in estimated reservations or charges before the additional Ask probe, with no unreconciled requests at that observation. This is cumulative application telemetry and does not establish actual Sarvam debits. The ₹500 warning and ₹600 ceiling were confirmed. Published Sarvam text prices are introductory through December 2026. Verify January model and voice tariffs in the provider documentation and dashboard before extending the price cutoff. The current paid-call cutoff is January 1 at 00:00 IST. [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing)
+
+The AWS forecast through January 31 remains $32.63 baseline or $38.09 with 50 GB billable egress, against the $70 authorized ceiling. The historic ₹393–₹522 before-GST AI forecast was based on pre-advance token samples and assumed unchanged tariffs. It remains a planning scenario. Re-estimate from the actual 12-delivery traffic mix when January rates are available. AWS availability through January 31 is supported by present credit headroom and monitored operation and depends on continued service and credit availability. [AWS cost assumptions](AWS_DEPLOYMENT.md#estimated-aws-credit-usage)

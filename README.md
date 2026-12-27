@@ -4,7 +4,7 @@ Follow a continuous cricket exhibition with a live scorecard, ordered commentary
 
 ## Deployment
 
-The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. The deployed worker enriches new deliveries asynchronously with Sarvam from the release cutoff. Voice synthesis runs on demand. See the [AWS runbook](docs/AWS_DEPLOYMENT.md), [final production evidence](docs/TEST_REPORT.md#final-production-cutover) and [Sarvam cutover procedure](docs/SARVAM_AI.md#final-release-cutover).
+The release is live on EC2 in Mumbai. Open the [public match centre](https://krikbuzz-live1.duckdns.org/). Caddy serves HTTPS and forwards secure WebSockets. The deployed worker prepares Sarvam reactions 12 simulated deliveries ahead and publishes them with each committed delivery when ready. Background jobs recover missing commentary and generate innings highlights. Voice synthesis runs on demand. The demo uses Mumbai Indians and Royal Challengers Bengaluru identities with fictional player lineups and five-over exhibition innings. See the [AWS runbook](docs/AWS_DEPLOYMENT.md), [current production evidence](docs/TEST_REPORT.md#submission-release-verification) and [Sarvam cutover procedure](docs/SARVAM_AI.md#final-release-cutover).
 
 ## Run locally
 
@@ -31,6 +31,8 @@ E2E_URL=http://127.0.0.1:8080 E2E_VERIFY_OFFLINE=1 npm run test:e2e
 The integration script expects the local PostgreSQL and Redis containers. Install Chromium with `npx playwright install chromium` before browser tests. Set QA_WITH_LOAD=1 and QA_REQUIRE_UNDER_SECOND=1 on the integration script to exercise 50 clients across two API processes. The moderation provider used in this script is a local fixture.
 
 ## Project notes
+
+- [Requirement status](docs/REQUIREMENT_TRACEABILITY.md#submission-release-matrix) and [asset attribution](docs/SUBMISSION.md#attribution-and-publication)
 
 - [Architecture](ARCHITECTURE.md) and [project context/API](PROJECT_CONTEXT.md)
 - [Feature status](docs/FEATURE_STATUS.md) and [test evidence](docs/TEST_REPORT.md)

@@ -2,7 +2,11 @@
 
 Codex assisted with project design, implementation, tests and documentation. The product uses a separately configured text-model API for commentary, Ask, catch-up, innings highlights and moderation. Simulator decisions, score updates and prediction points come from application code and PostgreSQL.
 
-## Grounding and moderation
+## Current production
+
+Sarvam powers continuous commentary, Ask, moderation and innings highlights, with on-demand voice. With `AI_PREPARE_AHEAD=true`, a private 12-delivery simulator buffer supplies model reaction choices for future balls. The commit path renders ready choices with actual facts. A BullMQ job recovers persisted gaps and processes innings highlights. Read the [current architecture](../ARCHITECTURE.md#deployed-history-and-ai) and [production budget evidence](TEST_REPORT.md#submission-release-verification). The design and estimates below record the earlier provider preflight.
+
+## Historical grounding and moderation design
 
 - The simulator commits the delivery before enrichment. The worker sends a batch of committed outcomes to the model and checks the reaction selected for each delivery against an allowed vocabulary for that outcome. The server assembles the commentary line with the recorded bowler, striker and delivery facts.
 - At the innings-ending delivery, PostgreSQL supplies completed-innings scores, legal deliveries, boundaries, extras and the highest scoring over. The model selects and orders three distinct facts for that innings. The verified numbers and delivery citations are rendered by the server.

@@ -1,26 +1,39 @@
 # Hackathon submission
 
-## Three-line description
+## Form handover
 
-Krikbuzz Live is an always-running cricket match centre with live scores, ordered reconnect replay and fan predictions.<br>
-Fans can browse past matches by innings, over, and ball, compete on the leaderboard and read answers grounded in match evidence.<br>
-PostgreSQL preserves the score, receipts and replay across match cycles, while background AI adds commentary and moderation.
+The public organizer rules specify a GitHub repository link, a deployed link and a three-line description. The signed-in form and the full original problem statement need checking in the organizer portal. The project record and event homepage indicate December 27. The public rules page lists December 26. Follow the cutoff shown on the signed-in submission page. [Organizer portal](https://indiaaiopen.acciojob.com/) · [Official rules](https://acciojob.com/aiopen/rules) · [Event homepage](https://acciojob.com/aiopen)
 
-## Checklist
+| Field | Value |
+| --- | --- |
+| Project | Krikbuzz Live |
+| Source | [github.com/Atharva2710/krikbuzz-live](https://github.com/Atharva2710/krikbuzz-live) |
+| Live app | [krikbuzz-live1.duckdns.org](https://krikbuzz-live1.duckdns.org/) |
+| Application source | Reviewed application snapshot `2a5307b`, originally packaged as `09fe1c5`. |
+| Description | Use the three lines below. |
 
-- [ ] Judge-accessible source repository under Atharva2710. The repository is currently private by owner instruction; the original brief requires public source.
-- [x] Architecture, API contract, AI attribution and walkthrough documentation.
-- [x] Local packaged stack, 50-client test, replica failover and backup restore. See [rehearsal results](RELEASE_REHEARSAL.md).
-- [x] [Public HTTPS URL](https://krikbuzz-live1.duckdns.org/) opened in fresh signed-out desktop and mobile-emulated browser contexts.
-- [x] Public API contracts and reconnect/replay verified, including temporary admin simulation.
-- [x] Capped live Sarvam benchmarks for commentary, Ask, moderation, innings highlights and speech.
-- [x] Replace and verify the Sarvam key, configure the shared spending guard, and measure continuous commentary and public load after cutover.
-- [ ] Confirm published January Sarvam pricing before renewing the paid-call pricing cutoff.
-- [ ] Actual wicket push receipt and phone microphone and speaker check. Public Sarvam synthesis and fixture transcription passed.
-- [x] Fifty simultaneous WebSocket clients measured across both EC2 API instances through SSH tunnels.
-- [x] Fifty simultaneous public WSS clients measured through the canonical hostname, with both replicas observed.
-- [x] Free Plan status, credit estimate, volume headroom, and on-host backup schedule checked. Actual accumulated charges require billing reconciliation.
-- [ ] Authorize an off-host backup destination before exporting production data.
-- [ ] Submit the form after the owner reviews the links.
+Krikbuzz Live is an always-running simulated cricket match centre with live scores, ordered reconnect replay and over-by-over fan predictions.<br>
+Fans can replay past matches, compete on the leaderboard and ask questions whose answers link to the recorded deliveries.<br>
+Sarvam adds asynchronous commentary, moderation, innings highlights and voice while PostgreSQL preserves the scorebook and prediction receipts.
 
-[Public deployment evidence and remaining manual checks](TEST_REPORT.md#final-production-cutover)
+## Submission checklist
+
+- [x] CI and reviewed source checked against production. [Current production verification](TEST_REPORT.md#submission-release-verification)
+- [x] Public HTTPS/WSS, signed-out desktop and phone-width browser checks, 50 public clients across both replicas, replay, failover and previous reboot recovery.
+- [x] Continuous ahead-of-time commentary, evidence-linked Ask, moderation, highlights and service-side voice evidence recorded. [Requirement matrix](REQUIREMENT_TRACEABILITY.md#submission-release-matrix)
+- [x] Offline scorecard reload verified on the latest public build.
+- [x] AWS Free Plan, credit headroom, encrypted disk, backup timer, health timer and restart settings verified.
+- [x] The owner authorized repository publication and confirmed permission for the official team crests.
+- [ ] Confirm native Safari web app install, actual wicket notification receipt, and physical microphone and speaker.
+- [ ] Check the signed-in organizer form, confirm the required match format and exact deadline, and submit after owner review.
+- [ ] Check January Sarvam prices and available credits before renewing the verified-price cutoff. Paid calls will pause at January 1, 00:00 IST under the current cutoff.
+- [ ] Obtain approval for any future off-host backup transfer. Existing verified backups are kept on-host.
+
+## Attribution and publication
+
+- Mumbai Indians and Royal Challengers Bengaluru crests are official team assets sourced from IPL. The project owner confirmed permission for public use and repository distribution. The teams are shown in an unofficial simulation using fictional lineups. [Mumbai Indians](https://www.iplt20.com/teams/mumbai-indians) · [Royal Challengers Bengaluru](https://www.iplt20.com/teams/royal-challengers-bengaluru)
+- The generic stadium background and fictional player portrait illustrations were created with OpenAI ImageGen. The Krikbuzz app mark and launch icons were created for this project.
+- Codex assisted implementation and verification. Sarvam provides runtime text and voice generation. [AI attribution](AI_USAGE.md) · [Sarvam output licensing](https://docs.sarvam.ai/api/getting-started/commercial-licensing)
+- Lucide and Feather copyright and permission notices are included in the [frontend notices](../apps/web/public/third-party-notices.txt). Vendored [skills and their notices](../.agents/skills) retain upstream attribution, including the [Forrest Chang guidelines based on Andrej Karpathy’s observations](https://github.com/multica-ai/andrej-karpathy-skills). Dependency versions are pinned in [package-lock.json](../package-lock.json).
+
+[Technical walkthrough](WALKTHROUGH_GUIDE.md) · [Architecture](../ARCHITECTURE.md)
