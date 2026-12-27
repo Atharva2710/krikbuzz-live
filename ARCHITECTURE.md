@@ -43,3 +43,10 @@ A daily systemd timer creates bounded on-host logical PostgreSQL backups. Anothe
 ## Final release AI changes
 
 The release candidate gates production Sarvam calls through a shared Postgres cost ledger. The worker uses a fixed continuous-mode cutover timestamp, durable delivery coordinates and transactional outbox events. The browser can recover enriched commentary for its already cached delivery window on reconnect. Redis holds bounded on-demand MP3 cache entries and coordinates identical requests between replica processes. The score transaction records each wicket's score and legal-ball watermark so player cards and partnerships follow the authoritative match state. [Release and spending controls](docs/SARVAM_AI.md#final-release-cutover)
+
+
+## Deployed history and AI
+
+Release `868e2fe` is running on the existing Mumbai Compose host. The rollout applied schema migrations 007 and 008 while preserving PostgreSQL and Redis volumes. Both API replicas and the simulator and AI worker share the PostgreSQL budget ledger. A ₹500 warning and ₹600 application-estimated ceiling apply to the Sarvam production scope. After the verified pricing window ends, new paid reservations pause and verified scores continue. The provider account remains the billing authority.
+
+Read-only match history walks persisted cycle keys with cursors. Each selectable cricket coordinate resolves to the original global delivery sequence and stored scorecard. A snapshot changes only the displayed view. Predictions, WebSocket cursor, and simulator state continue to use the live match. Over summaries use the closing ball's scorecard and stored delivery outcomes. Match Info displays stored lineups and calls out missing venue and toss data. [Production evidence](docs/TEST_REPORT.md#final-production-cutover)

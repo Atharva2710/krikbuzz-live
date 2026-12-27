@@ -84,3 +84,7 @@ Independent QA used fresh signed-out desktop and mobile-emulated browser session
 ## Final AI and match centre release
 
 Independent review found three cutover blockers. Reservations excluded the output schema, provider usage above the reservation was omitted from the ledger, and missing settings left some production Sarvam routes uncapped. The revision accounts for schema bytes, reconciles metered overages in PostgreSQL, and requires the ledger on paid production Sarvam paths. Enrichment also adopted the disconnect-safe transaction helper. Independent re-review approved the estimated application cap and identified account-wide provider billing as the reconciliation source.
+
+## Cricket history and production cutover
+
+Independent architecture review approved the bounded history API and immutable score snapshots after the UI was corrected to hide later match results during earlier replay and to stabilize paginated browsing across live rollover. Independent QA verified a locally stored over and signed-out public desktop and mobile replay, Match Info and offline restoration. The production rollout and contract checks used the exact reviewed tree from PR #23. [Measured production results](TEST_REPORT.md#final-production-cutover)

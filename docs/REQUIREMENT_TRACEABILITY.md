@@ -93,3 +93,23 @@ Deployment used the release bundle from `505155c` and the later Nginx failover f
 | D6 | Public 50-client load, stopped-replica failover and controlled EC2 reboot recovery passed. |
 
 The [final release candidate report](TEST_REPORT.md#final-ai-and-match-centre-release) adds fixture-backed continuous M6 coverage, player and chase presentation for M7, and B3 delivery playback, shared caching and deduplication. Public production verification of the revised build remains a separate gate.
+
+
+## Final public release
+
+The December 27 cutover ran the exact reviewed application tree packaged as `868e2fe`. Earlier baseline rows describe their recorded test scopes. [Final production verification](TEST_REPORT.md#final-production-cutover)
+
+| Requirement | Final verification and limits |
+| --- | --- |
+| M1 | Public signup, login and protected API contracts passed, including the admin simulator. Current admin usage returned HTTP 200 with no-store, unauthenticated access returned 401, and fan access returned 403. |
+| M2 | The production simulator continued persisting ordered deliveries. A completed match and closing-over score agreed with the public history API and stored snapshot. |
+| M3 | All 800 expected frames reached 50 public WSS clients with zero gaps, duplicates, ordering violations or socket errors. The public contract run recovered an interrupted stream. |
+| M4 | Public concurrent prediction, locking, settlement, receipt and leaderboard contracts passed. Historical navigation reads snapshots while the prediction target stays on live state. |
+| M5 | Public Sarvam moderation allowed benign chat and rejected abuse. CI covers the shared posting rate limit and peer broadcast. |
+| M6 | Public continuous Sarvam enrichment and grounded Ask ran with the new key. Ask matched the score in its persisted evidence. Budget and verified-price cutoffs can pause paid generation while deterministic scoring continues. |
+| M7 | Fresh signed-out desktop and mobile-emulated sessions rendered live cricket, Time Machine, stored over figures and Match Info. The release browser accessibility checks passed. |
+| G1 | The public run observed 25 simultaneous connections on each API replica. |
+| G2 | The worker persisted Sarvam innings highlights as part of the same enrichment batches. |
+| B1 | Wicket push remains configured. Physical device receipt is pending. |
+| B2 | Both fresh public browser profiles restored their saved scorecard on forced-offline reload. |
+| B3 | Public on-demand MP3 synthesis, cache reuse and WAV fixture transcription passed. Phone microphone input and speaker playback are pending. |

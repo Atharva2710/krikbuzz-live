@@ -135,3 +135,24 @@ Local verification passed 19 targeted auth, Sarvam, grounding and transaction un
 The administrator report marks calls with unsettled telemetry as unreconciled, which includes in-flight calls. It displays application-estimated costs. Existing aggregated usage remains part of the ceiling and does not gain fabricated historical reservation records.
 
 Production Sarvam requires a campaign end and a verified pricing cutoff before admitting paid calls. The focused unit regression removes each setting in turn and verifies that the ledger rejects the call before reaching PostgreSQL.
+
+## Final production cutover
+
+December 27, 2026. The released Linux images use source `868e2fe`, whose tree matches merged `62d2048` from PR #23. Independent architecture review approved the history fix. Local QA compared a completed over's delivery totals with its snapshot. Both focused browser profiles passed completed-match selection and separately labelled wide/no-ball navigation. All three CI jobs passed on the PR and merge main.
+
+The on-host backup succeeded before additive migrations 007 and 008. Both API replicas were rolled individually, then the web and worker containers were recreated. PostgreSQL, Redis and Caddy remained on their existing containers and volumes. The canonical health endpoint returned HTTPS 200 with certificate validation successful. Docker and both scheduled jobs were enabled and active. The post-start host sample showed 4.1 GiB of 38 GiB used, 1,112 MiB available RAM, and four recent private mode-0600 backups. Database dumps stayed on the host.
+
+| Production check | Result |
+| --- | --- |
+| Fifty-client public WSS run | 45 seconds at 05:24:22 UTC. Both replicas showed 25 active connections. All 800 expected frames arrived for sequences 23376–23391. Zero missing, duplicate, out-of-order or socket-error frames. p50 151 ms, p95 310 ms, p99 633 ms, maximum 690 ms. |
+| Public API contracts | 10 passed and two fixture-only cases skipped. Covered temporary admin simulation, interrupted-stream replay, prediction locking, receipts and settlement. The temporary admin role was revoked. |
+| History, scorecards and Match Info | Independent signed-out desktop and 390×844 mobile Chrome opened cycle 392 at delivery 23354. Mumbai's 10/0 after 1.0 overs matched the snapshot API. Historical status was in progress, both lineups showed 22 total players, and neither profile overflowed horizontally. Both restored the saved scorecard offline. |
+| Actual Sarvam commentary | Continuous cutoff 05:22:59 UTC. Already enriched seven new deliveries in a sample with zero established API connections across the two processes. The first complete post-cutover match, cycle 392, had AI commentary on all 58 deliveries and three persisted AI highlights per innings. A public WSS commentary event for delivery 23418 matched the stored snapshot exactly. |
+| Grounded Ask, moderation and voice | Ask's answer matched its cited persisted score. Benign chat received 201 and abuse received 422. Two concurrent requests and a subsequent cached read returned the same 40,542-byte MP3. The ledger recorded one billable TTS request. A WAV fixture transcribed successfully. |
+| Admin spending controls | Public usage route returned 401 unauthenticated, 403 for a fan, and 200 with no-store for the temporary admin. The API reported the ₹600 ceiling, ₹500 warning and December 31 18:30 UTC verified-price cutoff. |
+
+Eight pre-cutover canary calls cost an estimated ₹0.11038 at published rates. The first production usage sample recorded eight calls beyond that canary: two Ask, two moderation, two combined commentary/summary batches, one 35-character TTS and one two-second rounded STT. Text usage was 1,807 input and 128 output tokens. Published-rate cost for those eight production calls is approximately ₹0.14260 before GST, or about ₹0.253 including the canary. The PostgreSQL ledger's same-sample conservative estimate was ₹0.321124, including the ₹0.15 canary allowance, with no uncertain reservations at that point. Provider dashboard reconciliation and ongoing worker requests are independent of this sample. [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing)
+
+Through January 31 the measured-token scenarios remain roughly ₹393–₹522 before GST if December prices continue, with two or ten average daily voice cache misses respectively. Sarvam had published December's introductory chat prices only. Paid calls pause at midnight IST on January 1 until verified rates are configured, and scores continue from the simulator. Existing AWS estimates remain $32.63 baseline or $38.09 with 50 GB of billable egress. [AWS assumptions](AWS_DEPLOYMENT.md)
+
+Manual acceptance remains for actual wicket push receipt, phone microphone and speaker, and evaluator access to the private repository. [Submission checklist](SUBMISSION.md)

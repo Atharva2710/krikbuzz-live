@@ -27,3 +27,7 @@ Continuous Sarvam cutoff, reconnect commentary sync, bounded estimated AI spendi
 ## AI spending controls
 
 Configured Sarvam budgets now persist each new reservation until reported usage can be reconciled. Unreconciled holds remain fully charged against the application estimate, including when an API call fails or usage is missing. An admin can read aggregate usage at `GET /api/admin/ai/usage`. Production Sarvam requires both campaign and price-verification cutoffs. Reaching either cutoff blocks new reservations. Coverage is local and fixture-backed. [Budget verification](TEST_REPORT.md#durable-ai-spending-ledger)
+
+## Final deployed release
+
+Paginated Time Machine, deterministic over summaries, and Match Info are live with continuous Sarvam on the approved EC2 stack. The first complete post-cutover match had commentary on all 58 deliveries and three AI highlights per innings. Feature development is frozen. [Final public verification](TEST_REPORT.md#final-production-cutover)
