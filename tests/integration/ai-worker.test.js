@@ -30,7 +30,7 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
     maintenance = new Pool({ connectionString: database });
     await maintenance.query(`CREATE SCHEMA "${schema}"`);
     pool = new Pool({ connectionString: database, options: `-c search_path=${schema}` });
-    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql', '008_ai_usage_reservations.sql']) {
+    for (const filename of ['001_core.sql', '002_ai.sql', '004_ai_retry.sql', '005_ai_ready_queue.sql', '006_ai_pending_endings.sql', '007_ai_usage.sql', '008_ai_usage_reservations.sql', '009_prepared_innings.sql']) {
       const sql = await readFile(new URL(`../../database/migrations/${filename}`, import.meta.url), 'utf8');
       await pool.query(sql);
     }
@@ -284,10 +284,22 @@ describe.runIf(Boolean(database && redisURL))('AI worker with PostgreSQL and Red
              ('demo', 101, $2, now() - interval '6 minutes'),
              ('demo', 102, $1, now())
     `, [ball, { ...ball, inningsEnded: true }]);
+    await pool.query(`
+      INSERT INTO balls(match_id,seq,data,commentary,commentary_source,ai_retry_after)
+      VALUES ('demo',103,$1,'Prepared','ai',now() - interval '7 minutes')
+    `, [{ ...ball, cycle: 10, inningsEnded: true }]);
+    const firstBatch = { json: vi.fn(async () => ({ reactions: [0], highlights: [[0, 1, 2]] })) };
+    await enrichBatch(pool, firstBatch, 2, 30000, new Date(Date.now() - 300000));
+    expect(firstBatch.json.mock.calls[0][1].balls).toHaveLength(1);
+    const { rows: [recent] } = await pool.query('SELECT commentary_source FROM balls WHERE seq=102');
+    expect(recent.commentary_source).toBe('ai');
+    const { rows: [archive] } = await pool.query('SELECT commentary_source FROM balls WHERE seq=101');
+    expect(archive.commentary_source).toBeNull();
+    await pool.query('UPDATE balls SET commentary=NULL, commentary_source=NULL WHERE seq=102');
     worker = startAI({ pool, redis, env: demandEnv });
     await worker.ready;
     const read = async () => (await pool.query(
-      'SELECT seq::int, commentary_source FROM balls WHERE seq >= 100 ORDER BY seq',
+      'SELECT seq::int, commentary_source FROM balls WHERE seq BETWEEN 100 AND 102 ORDER BY seq',
     )).rows.map(ball => ball.commentary_source);
     await new Promise(resolve => setTimeout(resolve, 1300));
     expect(await read()).toEqual([null, null, null]);

@@ -72,7 +72,8 @@ function repeat(task, interval) {
 }
 
 async function simulate() {
-  await createDelivery(pool, 'demo')
+  const ball = await createDelivery(pool, 'demo', { advance: ai.advance })
+  if (ball && ai.advance) ai.advance.committed(ball).catch(() => console.warn('Advance commentary preparation failed.'))
 }
 const timers = [repeat(simulate, 100), repeat(dispatch, 100)]
 async function shutdown() {

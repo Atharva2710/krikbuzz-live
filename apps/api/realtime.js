@@ -56,7 +56,7 @@ export function attachRealtime(server, { pool, redis, origin }) {
             type: 'commentary-sync',
             updates: rows.map(row => ({
               seq: Number(row.seq), commentary: row.commentary,
-              commentarySource: row.commentary_source, commentaryFailed: row.ai_attempts >= 3,
+              commentarySource: row.commentary_source, commentaryFailed: !row.commentary && row.ai_attempts >= 3,
             })),
           })) return
           viewer.commentaryPending = false

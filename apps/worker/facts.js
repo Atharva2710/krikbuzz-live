@@ -59,3 +59,19 @@ export const tallySQL = `
     coalesce(sum((data->>'runs')::int - coalesce((data->>'batRuns')::int, 0)), 0)::int AS extras
   FROM balls
 `;
+
+export function selectCommentary(ball, choice) {
+  const choices = reactions[outcomeOf(ball)];
+  if (!Number.isInteger(choice) || !Object.hasOwn(choices, choice)) return null;
+  const card = ball.state?.scorecards?.[ball.innings - 1];
+  const score = card ? ` ${card.runs}/${card.wickets} after ${card.overs} overs.` : '';
+  const ballsLeft = card && ball.state.oversLimit * 6 - card.legal;
+  const runsNeeded = card && ball.state.target - card.runs;
+  const chase = ball.innings === 2 && !ball.inningsEnded && ballsLeft > 0 && runsNeeded > 0
+    ? ` ${runsNeeded} needed from ${ballsLeft} legal balls.` : '';
+  const partnership = card && (card.wickets === 0 || card.lastWicket)
+    ? card.runs - (card.lastWicket?.runs ?? 0) : 0;
+  const stand = !chase && !ball.wicket && ball.overEnded && partnership >= 10
+    ? ` This stand has added ${partnership} runs.` : '';
+  return `${choices[choice]} ${deliveryFact(ball)}${score}${chase}${stand}`;
+}
